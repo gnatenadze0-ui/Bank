@@ -1,0 +1,200 @@
+[
+  {
+    "Id": 1,
+    "UserId": 1,
+    "UserName": "admin",
+    "Type": "Deposit",
+    "Amount": 15000,
+    "Description": "Initial bank funding",
+    "Date": "2026-10-14T21:57:59.4621056+04:00"
+  },
+  {
+    "Id": 2,
+    "UserId": 1,
+    "UserName": "admin",
+    "Type": "CardLoad",
+    "Amount": 2500,
+    "Description": "Main account -\u003E card **** **** **** 9855",
+    "Date": "2026-10-19T21:57:59.4695196+04:00"
+  },
+  {
+    "Id": 3,
+    "UserId": 2,
+    "UserName": "demo",
+    "Type": "Deposit",
+    "Amount": 3000,
+    "Description": "Salary deposit",
+    "Date": "2026-09-29T21:57:59.4779756+04:00"
+  },
+  {
+    "Id": 4,
+    "UserId": 2,
+    "UserName": "demo",
+    "Type": "Loan",
+    "Amount": 2000,
+    "Description": "Simple loan (9% for 2 year(s))",
+    "Date": "2026-09-28T21:57:59.4943908+04:00"
+  },
+  {
+    "Id": 5,
+    "UserId": 2,
+    "UserName": "demo",
+    "Type": "CardLoad",
+    "Amount": 1200,
+    "Description": "Main account -\u003E card **** **** **** 0366",
+    "Date": "2026-10-04T21:57:59.4951037+04:00"
+  },
+  {
+    "Id": 6,
+    "UserId": 2,
+    "UserName": "demo",
+    "Type": "CardDeposit",
+    "Amount": 500,
+    "Description": "Deposit to card **** **** **** 0012",
+    "Date": "2026-10-09T21:57:59.5015202+04:00"
+  },
+  {
+    "Id": 7,
+    "UserId": 2,
+    "UserName": "demo",
+    "Type": "TransferOut",
+    "Amount": 500,
+    "Description": "Transfer to nino",
+    "Date": "2026-10-14T21:57:59.5087112+04:00"
+  },
+  {
+    "Id": 8,
+    "UserId": 2,
+    "UserName": "demo",
+    "Type": "LoanRepayment",
+    "Amount": 98.33,
+    "Description": "Loan #1 installment payment",
+    "Date": "2026-10-19T21:57:59.5148526+04:00"
+  },
+  {
+    "Id": 9,
+    "UserId": 2,
+    "UserName": "demo",
+    "Type": "LoanRepayment",
+    "Amount": 98.33,
+    "Description": "Loan #1 installment payment",
+    "Date": "2026-11-18T21:57:59.5212542+04:00"
+  },
+  {
+    "Id": 10,
+    "UserId": 2,
+    "UserName": "demo",
+    "Type": "Loan",
+    "Amount": 500,
+    "Description": "Simple loan (9% for 1 year(s))",
+    "Date": "2025-09-28T21:57:59.527988+04:00"
+  },
+  {
+    "Id": 11,
+    "UserId": 2,
+    "UserName": "demo",
+    "Type": "LoanRepayment",
+    "Amount": 545.00,
+    "Description": "Paid off loan #4",
+    "Date": "2026-09-28T21:57:59.5343487+04:00"
+  },
+  {
+    "Id": 12,
+    "UserId": 2,
+    "UserName": "demo",
+    "Type": "Loan",
+    "Amount": 1000,
+    "Description": "Simple loan (9% for 1 year(s))",
+    "Date": "2025-05-28T21:57:59.5417657+04:00"
+  },
+  {
+    "Id": 13,
+    "UserId": 2,
+    "UserName": "demo",
+    "Type": "LoanRepayment",
+    "Amount": 1090.00,
+    "Description": "Paid off loan #5",
+    "Date": "2026-05-28T21:57:59.5493126+04:00"
+  },
+  {
+    "Id": 14,
+    "UserId": 2,
+    "UserName": "demo",
+    "Type": "Withdrawal",
+    "Amount": 200,
+    "Description": "ATM withdrawal",
+    "Date": "2026-11-23T21:57:59.5561274+04:00"
+  },
+  {
+    "Id": 15,
+    "UserId": 2,
+    "UserName": "demo",
+    "Type": "CardWithdraw",
+    "Amount": 100,
+    "Description": "Withdrawal from card **** **** **** 0366",
+    "Date": "2026-11-25T21:57:59.5629246+04:00"
+  },
+  {
+    "Id": 16,
+    "UserId": 3,
+    "UserName": "nino",
+    "Type": "Deposit",
+    "Amount": 1200,
+    "Description": "Salary deposit",
+    "Date": "2026-10-09T21:57:59.5702996+04:00"
+  },
+  {
+    "Id": 17,
+    "UserId": 3,
+    "UserName": "nino",
+    "Type": "TransferIn",
+    "Amount": 500,
+    "Description": "Transfer from demo",
+    "Date": "2026-10-14T21:57:59.577016+04:00"
+  },
+  {
+    "Id": 18,
+    "UserId": 3,
+    "UserName": "nino",
+    "Type": "Loan",
+    "Amount": 900,
+    "Description": "Compound loan (15% for 1 year(s))",
+    "Date": "2026-07-28T21:57:59.5858896+04:00"
+  },
+  {
+    "Id": 19,
+    "UserId": 3,
+    "UserName": "nino",
+    "Type": "LoanRepayment",
+    "Amount": 86.25,
+    "Description": "Loan #6 installment payment",
+    "Date": "2026-11-08T21:57:59.5929445+04:00"
+  },
+  {
+    "Id": 20,
+    "UserId": 3,
+    "UserName": "nino",
+    "Type": "CardLoad",
+    "Amount": 300,
+    "Description": "Main account -\u003E card **** **** **** 8327",
+    "Date": "2026-10-29T21:57:59.6002668+04:00"
+  },
+  {
+    "Id": 21,
+    "UserId": 3,
+    "UserName": "nino",
+    "Type": "CardWithdraw",
+    "Amount": 50,
+    "Description": "Withdrawal from card **** **** **** 8327",
+    "Date": "2026-11-13T21:57:59.6075839+04:00"
+  },
+  {
+    "Id": 22,
+    "UserId": 4,
+    "UserName": "frozen",
+    "Type": "Deposit",
+    "Amount": 300,
+    "Description": "Initial deposit",
+    "Date": "2026-08-30T21:57:59.6157186+04:00"
+  }
+]

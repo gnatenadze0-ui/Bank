@@ -1,0 +1,110 @@
+[
+  {
+    "Id": 1,
+    "UserName": "admin",
+    "PasswordHash": "admin1234",
+    "Role": "Admin",
+    "Age": 35,
+    "Income": 5000,
+    "IsFrozen": false,
+    "Cards": [
+      {
+        "Name": "Bank Operations",
+        "CardNumber": "4556737586899855",
+        "CardHolderName": "admin",
+        "ExpirationDate": "2029-11-28T00:00:00+04:00",
+        "CVV": "985",
+        "FormattedNumber": "4556 7375 8689 9855",
+        "MaskedNumber": "**** **** **** 9855",
+        "Balance": 2500
+      }
+    ],
+    "Balance": 12500
+  },
+  {
+    "Id": 2,
+    "UserName": "demo",
+    "PasswordHash": "demo1234",
+    "Role": "Client",
+    "Age": 28,
+    "Income": 1500,
+    "IsFrozen": false,
+    "Cards": [
+      {
+        "Name": "Everyday",
+        "CardNumber": "4532015112830366",
+        "CardHolderName": "demo",
+        "ExpirationDate": "2029-11-28T00:00:00+04:00",
+        "CVV": "482",
+        "FormattedNumber": "4532 0151 1283 0366",
+        "MaskedNumber": "**** **** **** 0366",
+        "Balance": 1000
+      },
+      {
+        "Name": "Savings",
+        "CardNumber": "4539876543210012",
+        "CardHolderName": "demo",
+        "ExpirationDate": "2029-11-28T00:00:00+04:00",
+        "CVV": "735",
+        "FormattedNumber": "4539 8765 4321 0012",
+        "MaskedNumber": "**** **** **** 0012",
+        "Balance": 550
+      },
+      {
+        "Name": "Travel",
+        "CardNumber": "4716123456789010",
+        "CardHolderName": "demo",
+        "ExpirationDate": "2029-11-28T00:00:00+04:00",
+        "CVV": "219",
+        "FormattedNumber": "4716 1234 5678 9010",
+        "MaskedNumber": "**** **** **** 9010",
+        "Balance": 0
+      }
+    ],
+    "Balance": 2450.50
+  },
+  {
+    "Id": 3,
+    "UserName": "nino",
+    "PasswordHash": "nino1234",
+    "Role": "Client",
+    "Age": 24,
+    "Income": 400,
+    "IsFrozen": false,
+    "Cards": [
+      {
+        "Name": "Student",
+        "CardNumber": "4485275742308327",
+        "CardHolderName": "nino",
+        "ExpirationDate": "2029-11-28T00:00:00+04:00",
+        "CVV": "604",
+        "FormattedNumber": "4485 2757 4230 8327",
+        "MaskedNumber": "**** **** **** 8327",
+        "Balance": 250
+      }
+    ],
+    "Balance": 730.25
+  },
+  {
+    "Id": 4,
+    "UserName": "frozen",
+    "PasswordHash": "frozen1234",
+    "Role": "Client",
+    "Age": 30,
+    "Income": 1200,
+    "IsFrozen": true,
+    "Cards": [
+      {
+        "Name": "Old Card",
+        "CardNumber": "4024007198765432",
+        "CardHolderName": "frozen",
+        "ExpirationDate": "2029-11-28T00:00:00+04:00",
+        "CVV": "158",
+        "FormattedNumber": "4024 0071 9876 5432",
+        "MaskedNumber": "**** **** **** 5432",
+        "Balance": 50
+      }
+    ],
+    "Balance": 300
+  }
+]
