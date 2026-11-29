@@ -58,19 +58,14 @@ namespace FinalProject.Services
 
         /// <summary>
         /// Loads all users from Data/users.json.
-        /// If the file does not exist yet, it creates the file with one default admin
-        /// account (username "admin", password "admin1234") and returns that list.
-        /// The seed service later fills this account with demo data.
+        /// If the file does not exist yet, returns an empty list so the app starts
+        /// without any pre-made accounts. Users are created through registration.
         /// </summary>
         public List<User> LoadUsers()
         {
             if (!File.Exists(_filePath))
             {
-                var defaultAdmin = new User("admin", "admin1234", 0, UserRole.Admin);
-
-                SaveUsers(new List<User> { defaultAdmin });
-
-                return new List<User> { defaultAdmin };
+                return new List<User>();
             }
 
             string json = File.ReadAllText(_filePath);
@@ -156,7 +151,7 @@ namespace FinalProject.Services
 
             return true;
         }
-
+        //me
         /// <summary>
         /// Replaces an existing loan with an updated copy (for example, when an admin
         /// approves or rejects a pending request). Returns false if the ID is unknown.
@@ -173,7 +168,7 @@ namespace FinalProject.Services
             }
 
             loans[index] = loan;
-
+            
             SaveLoans(loans);
 
             return true;

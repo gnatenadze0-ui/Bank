@@ -1,18 +1,72 @@
 using FinalProject.Services;
+using Spectre.Console;
 
 namespace FinalProject.UserInterface;
 
 /// <summary>
-/// The console screens of the ATM app.
+/// The console screens of the ATM app, rendered with Spectre.Console.
 /// <para>
 /// This class only handles input, output, and screen navigation.
 /// The real work (money, loans, users) is done by the services, so any screen here
 /// is just: ask the user, call a service, print the message.
 /// </para>
+/// <para>
+/// All business rules and JSON persistence live outside this file and are unchanged.
+/// </para>
 /// </summary>
 internal class ConsoleUI
 {
-    #region Bankis skeletoni
+    #region Theme and menu labels
+
+    // A small, consistent palette: green = success/money in, red = error/money out,
+    // cyan = headings, yellow = admin/warnings, grey = secondary text.
+    private static readonly Style GreenStyle = new(foreground: Color.Green);
+    private static readonly Style HighlightStyle = new(foreground: Color.Black, background: Color.Cyan);
+    private static readonly Style HeaderStyle = new(foreground: Color.Cyan, decoration: Decoration.Bold);
+    private static readonly Style BorderStyle = new(foreground: Color.Grey);
+
+    private const string MainLogin = "Login";
+    private const string MainRegister = "Register";
+    private const string MainExit = "Exit";
+
+    private const string ActionBalance = "Check balance";
+    private const string ActionDeposit = "Deposit money";
+    private const string ActionWithdraw = "Withdraw money";
+    private const string ActionTransfer = "Transfer money";
+    private const string ActionLoans = "Loans";
+    private const string ActionRepayLoan = "Pay loan (installments)";
+    private const string ActionCards = "Bank cards";
+    private const string ActionMyTransactions = "Transaction history";
+    private const string ActionViewUsers = "View all users (admin)";
+    private const string ActionDeleteUser = "Delete user (admin)";
+    private const string ActionFreezeUser = "Freeze / unfreeze user (admin)";
+    private const string ActionLoanRequests = "Loan requests (admin)";
+    private const string ActionAllTransactions = "All transactions (admin)";
+    private const string ActionLogout = "Logout";
+
+    private const string CardCreate = "Create a new card";
+    private const string CardView = "View my cards";
+    private const string CardLoad = "Move money: main account -> card";
+    private const string CardUnload = "Move money: card -> main account";
+    private const string CardTransfer = "Transfer money between cards";
+    private const string CardDeposit = "Deposit money onto a card";
+    private const string CardWithdraw = "Withdraw money from a card";
+    private const string CardDelete = "Delete a card";
+    private const string CardBack = "Back";
+
+    private const string LoanSimple = "Simple interest loan";
+    private const string LoanCompound = "Compound interest loan";
+    private const string LoanHistory = "My loans & history";
+    private const string LoanBack = "Back";
+
+    private const string DecisionApprove = "Approve";
+    private const string DecisionReject = "Reject";
+    private const string DecisionCancel = "Cancel";
+    private const string Cancel = "Cancel";
+
+    #endregion
+
+    #region Entry point and main menu
 
     /// <summary>
     /// Starts the program: creates the services once, then shows the main menu
@@ -20,10 +74,6 @@ internal class ConsoleUI
     /// </summary>
     public static void Start()
     {
-        // Fill the JSON files with demo users, cards, loans, and transactions
-        // the first time the app runs. Later runs keep the existing data.
-        SeedDataService.EnsureDemoData();
-
         AuthService authService = new AuthService();
         SessionService sessionService = new SessionService();
         BankService bankService = new BankService(authService);
@@ -32,63 +82,81 @@ internal class ConsoleUI
 
         while (true)
         {
-            Console.Clear();
-            Console.WriteLine("=================================");
-            Console.WriteLine("     ATM SIMULATION SYSTEM       ");
-            Console.WriteLine("=================================");
-            Console.WriteLine("Demo client: demo / demo1234");
-            Console.WriteLine($"Demo admin : admin / admin1234 (code: {AuthService.AdminSecretCode})");
-            Console.WriteLine("---------------------------------");
-            Console.WriteLine("1. Login");
-            Console.WriteLine("2. Register");
-            Console.WriteLine("3. Exit");
-            Console.Write("\nSelect an option (1-3): ");
+            AnsiConsole.Clear();
+            ShowWelcomeBanner();
 
-            string choice = Console.ReadLine();
+            string choice = AnsiConsole.Prompt(
+                new SelectionPrompt<string>()
+                    .Title("[bold cyan]Main menu[/]")
+                    .PageSize(5)
+                    .HighlightStyle(HighlightStyle)
+                    .AddChoices(MainLogin, MainRegister, MainExit));
 
             switch (choice)
             {
-                case "1":
+                case MainLogin:
                     HandleLogin(authService, sessionService, bankService, loanService, transactionService);
                     break;
-                case "2":
+                case MainRegister:
                     HandleRegistration(authService, sessionService, bankService, loanService, transactionService);
                     break;
-                case "3":
-                    Console.WriteLine("\nThank you for using our Bank. Goodbye!");
+                case MainExit:
+                    AnsiConsole.Write(new Rule("[grey]Thank you for using our bank. Goodbye![/]")
+                        .RuleStyle(BorderStyle));
                     return;
-                default:
-                    Console.WriteLine("\nInvalid choice. Press any key to try again.");
-                    Console.ReadKey();
-                    break;
             }
         }
     }
 
+    private static void ShowWelcomeBanner()
+    {
+        var hint = new Grid()
+            .AddColumn(new GridColumn().NoWrap())
+            .AddColumn();
+
+        hint.AddRow("[cyan]New here?[/]", "[white]Choose Register to create an account.[/]");
+        hint.AddRow(
+            "[cyan]Admin registration[/]",
+            $"[grey]Use code[/] [yellow]{Markup.Escape(AuthService.AdminSecretCode)}[/]");
+
+        AnsiConsole.Write(new Panel(hint)
+        {
+            Header = new PanelHeader("[bold cyan]ATM Simulation System[/]", Justify.Center),
+            Border = BoxBorder.Rounded,
+            BorderStyle = new Style(foreground: Color.Cyan),
+            Padding = new Padding(2, 1, 2, 1),
+            Expand = true
+        });
+
+        AnsiConsole.MarkupLine("[grey]Use the arrow keys and press Enter to choose an option.[/]");
+    }
+
     #endregion
 
-    #region Auth
+    #region Authentication
 
     /// <summary>
     /// Login screen.
     /// After a correct username and password, an admin must also enter the secret code.
     /// On success the dashboard opens; on any failure it returns to the main menu.
     /// </summary>
-    private static void HandleLogin(AuthService authService, SessionService sessionService, BankService bankService, LoanService loanService, TransactionService transactionService)
+    private static void HandleLogin(
+        AuthService authService,
+        SessionService sessionService,
+        BankService bankService,
+        LoanService loanService,
+        TransactionService transactionService)
     {
-        Console.Clear();
-        Console.WriteLine("=== LOGIN ===");
-        Console.Write("Enter Username: ");
-        string username = Console.ReadLine();
+        AnsiConsole.Clear();
+        WriteHeader("Login");
 
-        Console.Write("Enter Password: ");
-        string password = ReadPassword();
+        string username = ReadText("[green]Username:[/]");
+        string password = ReadPassword("[green]Password:[/]");
 
         if (!AuthService.IsValidPassword(password))
         {
-            Console.WriteLine("\nInvalid password. Password must be at least 8 characters.");
-            Console.WriteLine("\nPress any key to return to the main menu...");
-            Console.ReadKey();
+            ShowError("Invalid password. Password must be at least 8 characters.");
+            Pause();
             return;
         }
 
@@ -96,23 +164,27 @@ internal class ConsoleUI
 
         if (success)
         {
-            var user = sessionService.CurrentUser;
+            User? user = sessionService.CurrentUser;
 
+            if (user is null)
+            {
+                ShowError("Login failed. Please try again.");
+                Pause();
+                return;
+            }
 
             if (user.Role == UserRole.Admin && !VerifyAdminCode(authService))
             {
                 sessionService.Logout();
-                Console.WriteLine("\nAdmin verification failed. Login cancelled.");
-                Console.WriteLine("\nPress any key to return to the main menu...");
-                Console.ReadKey();
+                ShowError("Admin verification failed. Login cancelled.");
+                Pause();
                 return;
             }
 
-            Console.WriteLine($"\nLogin successful! Welcome back, {user.UserName}.");
-            Console.WriteLine($"Role: [{user.Role}] | Balance: ${user.Balance:F2}");
-            Console.WriteLine("\nPress any key to open the dashboard...");
-            Console.ReadKey();
+            ShowSuccess($"Login successful! Welcome back, {user.UserName}.");
+            AnsiConsole.MarkupLine($"Role: {RoleMarkup(user.Role)} | Balance: [green]${user.Balance:F2}[/]");
 
+            Pause();
             RunDashboard(sessionService, bankService, authService, loanService, transactionService);
         }
         else
@@ -123,16 +195,15 @@ internal class ConsoleUI
 
             if (account is not null && account.IsFrozen)
             {
-                Console.WriteLine("\nThis account is frozen. Please contact an administrator.");
+                ShowError("This account is frozen. Please contact an administrator.");
             }
             else
             {
-                Console.WriteLine("\nLogin failed. Incorrect username or password.");
+                ShowError("Login failed. Incorrect username or password.");
             }
-        }
 
-        Console.WriteLine("\nPress any key to return to the main menu...");
-        Console.ReadKey();
+            Pause();
+        }
     }
 
     /// <summary>
@@ -142,72 +213,55 @@ internal class ConsoleUI
     /// non-negative income, and the admin secret code for admin accounts.
     /// When registration succeeds the user is logged in automatically.
     /// </summary>
-    private static void HandleRegistration(AuthService authService, SessionService sessionService, BankService bankService, LoanService loanService, TransactionService transactionService)
+    private static void HandleRegistration(
+        AuthService authService,
+        SessionService sessionService,
+        BankService bankService,
+        LoanService loanService,
+        TransactionService transactionService)
     {
-        Console.Clear();
-        Console.WriteLine("=== REGISTRATION ===");
-        Console.Write("Choose a Username: ");
-        string username = Console.ReadLine();
+        AnsiConsole.Clear();
+        WriteHeader("Registration");
 
-        Console.Write("Choose a Password: ");
-        string password = ReadPassword();
+        string username = ReadText("[green]Choose a username:[/]");
+        string password = ReadPassword("[green]Choose a password:[/]");
 
         if (!AuthService.IsValidPassword(password))
         {
-            Console.WriteLine("\nInvalid password. Password must be at least 8 characters.");
-            Console.WriteLine("\nPress any key to return to the main menu...");
-            Console.ReadKey();
+            ShowError("Invalid password. Password must be at least 8 characters.");
+            Pause();
             return;
         }
 
-        int age = ReadInt("Age: ");
+        int age = ReadInt("[green]Age:[/]");
+
         if (age < 10 || age > 100)
         {
-            Console.WriteLine("\nInvalid age. You must be at least 10 years old.");
-            Console.WriteLine("\nPress any key to return to the main menu...");
-            Console.ReadKey();
+            ShowError("Invalid age. Age must be between 10 and 100.");
+            Pause();
             return;
         }
 
-        decimal income = ReadDecimal("Monthly income: $");
+        decimal income = ReadDecimal("[green]Monthly income:[/] $");
+
         if (income < 0)
         {
-            Console.WriteLine("\nInvalid income. Income cannot be negative.");
-            Console.WriteLine("\nPress any key to return to the main menu...");
-            Console.ReadKey();
+            ShowError("Invalid income. Income cannot be negative.");
+            Pause();
             return;
         }
 
-        Console.WriteLine("\nAccount type:");
-        Console.WriteLine("1. Client");
-        Console.WriteLine("2. Admin");
-        Console.Write("Select account type (1-2): ");
-        string typeChoice = Console.ReadLine();
+        UserRole role = AnsiConsole.Prompt(
+            new SelectionPrompt<UserRole>()
+                .Title("[bold cyan]Account type[/]")
+                .HighlightStyle(HighlightStyle)
+                .UseConverter(value => value == UserRole.Admin ? "Admin" : "Client")
+                .AddChoices(UserRole.Client, UserRole.Admin));
 
-        UserRole role;
-
-        if (typeChoice == "1")
+        if (role == UserRole.Admin && !VerifyAdminCode(authService))
         {
-            role = UserRole.Client;
-        }
-        else if (typeChoice == "2")
-        {
-
-            if (!VerifyAdminCode(authService))
-            {
-                Console.WriteLine("\nInvalid admin code. Registration cancelled.");
-                Console.WriteLine("\nPress any key to return to the main menu...");
-                Console.ReadKey();
-                return;
-            }
-
-            role = UserRole.Admin;
-        }
-        else
-        {
-            Console.WriteLine("\nInvalid account type. Registration cancelled. Please Press Between 1 and 2");
-            Console.WriteLine("\nPress any key to return to the main menu...");
-            Console.ReadKey();
+            ShowError("Invalid admin code. Registration cancelled.");
+            Pause();
             return;
         }
 
@@ -215,168 +269,174 @@ internal class ConsoleUI
 
         if (!success)
         {
-            Console.WriteLine("\nRegistration failed. Username might already be taken.");
-            Console.WriteLine("\nPress any key to return to the main menu...");
-            Console.ReadKey();
+            ShowError("Registration failed. Username might already be taken.");
+            Pause();
             return;
         }
 
-        Console.WriteLine($"\nRegistration successful! You are registered as a {role}.");
-        Console.WriteLine("Logging you in automatically...");
-        Thread.Sleep(1200);
+        ShowSuccess($"Registration successful! You are registered as a {role}.");
+        AnsiConsole.MarkupLine("[grey]Logging you in automatically...[/]");
+        Pause();
 
         sessionService.Login(username, password);
-
         RunDashboard(sessionService, bankService, authService, loanService, transactionService);
-
-        Console.WriteLine("\nPress any key to return to the main menu...");
-        Console.ReadKey();
     }
 
-    #endregion 
+    /// <summary>
+    /// Asks for the admin secret code (hidden while typing) and checks it
+    /// with <see cref="AuthService.VerifyAdminCode"/>.
+    /// Returns true only for the correct code.
+    /// </summary>
+    private static bool VerifyAdminCode(AuthService authService)
+    {
+        string code = ReadPassword("[yellow]Admin security code:[/]");
 
+        return authService.VerifyAdminCode(code);
+    }
+
+    #endregion
 
     #region Dashboard
+
     /// <summary>
     /// The main screen after login. Stays open until the user logs out.
-    /// <list type="bullet">
-    ///   <item><description>Options 1-7: banking, loans, and bank cards, available to clients and admins.</description></item>
-    ///   <item><description>Admins also get options 8-12 for user management, account freezing, loan requests, and all transactions.</description></item>
-    ///   <item><description>Clients get transaction history as option 8.</description></item>
-    /// </list>
+    /// Clients get banking, loans, cards, and transaction history.
+    /// Admins also get user management, freezing, loan requests, and all transactions.
     /// </summary>
-    private static void RunDashboard(SessionService sessionService, BankService bankService, AuthService authService, LoanService loanService, TransactionService transactionService)
+    private static void RunDashboard(
+        SessionService sessionService,
+        BankService bankService,
+        AuthService authService,
+        LoanService loanService,
+        TransactionService transactionService)
     {
         // The card service only needs AuthService, so it is created once here.
         CardService cardService = new CardService(authService);
 
         while (sessionService.IsLoggedIn)
         {
-            Console.Clear();
-            Console.WriteLine("--- DASHBOARD ---");
-            var user = sessionService.CurrentUser;
+            AnsiConsole.Clear();
+
+            User? user = sessionService.CurrentUser;
+
+            if (user is null)
+            {
+                break;
+            }
 
             bool isAdmin = user.Role == UserRole.Admin;
 
-           
-            Console.WriteLine($"1. Check Balance (${user.Balance:F2})");
-            Console.WriteLine("2. Deposit Money");
-            Console.WriteLine("3. Withdraw Money");
-            Console.WriteLine("4. Transfer Money");
-            Console.WriteLine("5. Loans");
-            Console.WriteLine("6. Pay Loan (Installments)");
-            Console.WriteLine($"7. Bank Cards ({user.Cards.Count}/{CardService.MaxCardsPerUser})");
+            ShowDashboardHeader(user, isAdmin);
 
-         
+            List<string> choices = new()
+            {
+                ActionBalance,
+                ActionDeposit,
+                ActionWithdraw,
+                ActionTransfer,
+                ActionLoans,
+                ActionRepayLoan,
+                ActionCards
+            };
+
             if (isAdmin)
             {
-                Console.WriteLine("8. View All Users (Admin)");
-                Console.WriteLine("9. Delete User (Admin)");
-                Console.WriteLine("10. Freeze / Unfreeze User (Admin)");
-                Console.WriteLine("11. Loan Requests (Admin)");
-                Console.WriteLine("12. All Transactions (Admin)");
-                Console.WriteLine("13. Logout");
+                choices.AddRange(new[]
+                {
+                    ActionViewUsers,
+                    ActionDeleteUser,
+                    ActionFreezeUser,
+                    ActionLoanRequests,
+                    ActionAllTransactions
+                });
             }
             else
             {
-                Console.WriteLine("8. Transaction History");
-                Console.WriteLine("9. Logout");
+                choices.Add(ActionMyTransactions);
             }
 
-            Console.Write("Select option: ");
-            string choice = Console.ReadLine();
+            choices.Add(ActionLogout);
 
-            switch (choice?.ToLower())
+            string choice = AnsiConsole.Prompt(
+                new SelectionPrompt<string>()
+                    .Title("[bold cyan]What would you like to do?[/]")
+                    .PageSize(15)
+                    .HighlightStyle(HighlightStyle)
+                    .AddChoices(choices));
+
+            switch (choice)
             {
-                case "1":
+                case ActionBalance:
                     HandleCheckBalance(user, loanService);
                     break;
-                case "2":
+                case ActionDeposit:
                     HandleDeposit(user, bankService);
                     break;
-                case "3":
+                case ActionWithdraw:
                     HandleWithdraw(user, bankService);
                     break;
-                case "4":
+                case ActionTransfer:
                     HandleTransfer(user, bankService);
                     break;
-                case "5":
+                case ActionLoans:
                     HandleLoans(user, loanService);
                     break;
-                case "6":
+                case ActionRepayLoan:
                     HandleRepayLoan(user, loanService);
                     break;
-                case "7":
+                case ActionCards:
                     HandleBankCards(user, cardService);
                     break;
-                case "8":
-                    if (isAdmin)
-                    {
-                        HandleViewAllUsers(authService);
-                    }
-                    else
-                    {
-                        HandleMyTransactions(user, transactionService);
-                    }
+                case ActionMyTransactions:
+                    HandleMyTransactions(user, transactionService);
                     break;
-                case "9":
-                    if (isAdmin)
-                    {
-                        HandleDeleteUser(authService, user);
-                    }
-                    else
-                    {
-                        Logout(sessionService);
-                    }
+                case ActionViewUsers:
+                    HandleViewAllUsers(authService);
                     break;
-                case "10":
-                    if (isAdmin)
-                    {
-                        HandleFreezeUser(authService, user);
-                    }
-                    else
-                    {
-                        ShowInvalidChoice();
-                    }
+                case ActionDeleteUser:
+                    HandleDeleteUser(authService, user);
                     break;
-                case "11":
-                    if (isAdmin)
-                    {
-                        HandleLoanRequests(loanService);
-                    }
-                    else
-                    {
-                        ShowInvalidChoice();
-                    }
+                case ActionFreezeUser:
+                    HandleFreezeUser(authService, user);
                     break;
-                case "12":
-                    if (isAdmin)
-                    {
-                        HandleAllTransactions(transactionService);
-                    }
-                    else
-                    {
-                        ShowInvalidChoice();
-                    }
+                case ActionLoanRequests:
+                    HandleLoanRequests(loanService);
                     break;
-                case "13":
-                    if (isAdmin)
-                    {
-                        Logout(sessionService);
-                    }
-                    else
-                    {
-                        ShowInvalidChoice();
-                    }
+                case ActionAllTransactions:
+                    HandleAllTransactions(transactionService);
                     break;
-                case "logout":
+                case ActionLogout:
                     Logout(sessionService);
-                    break;
-                default:
-                    ShowInvalidChoice();
                     break;
             }
         }
+    }
+
+    private static void ShowDashboardHeader(User user, bool isAdmin)
+    {
+        var details = new Grid()
+            .AddColumn(new GridColumn().NoWrap())
+            .AddColumn();
+
+        details.AddRow("[grey]Account holder[/]", $"[white]{Markup.Escape(user.UserName)}[/]");
+        details.AddRow("[grey]Role[/]", RoleMarkup(user.Role));
+        details.AddRow("[grey]Main balance[/]", $"[green]${user.Balance:F2}[/]");
+        details.AddRow(
+            "[grey]Bank cards[/]",
+            $"{user.Cards.Count} of {CardService.MaxCardsPerUser} [grey](money on cards: ${user.Cards.Sum(c => c.Balance):F2})[/]");
+
+        AnsiConsole.Write(new Panel(details)
+        {
+            Header = new PanelHeader(
+                isAdmin ? "[bold yellow]Admin Panel[/]" : "[bold cyan]Client Dashboard[/]",
+                Justify.Left),
+            Border = BoxBorder.Rounded,
+            BorderStyle = isAdmin
+                ? new Style(foreground: Color.Yellow)
+                : new Style(foreground: Color.Cyan),
+            Padding = new Padding(1, 0, 1, 0),
+            Expand = true
+        });
     }
 
     /// <summary>
@@ -385,58 +445,81 @@ internal class ConsoleUI
     private static void Logout(SessionService sessionService)
     {
         sessionService.Logout();
-        Console.WriteLine("Logged out successfully.");
-    }
-
-    /// <summary>
-    /// Small helper for an unknown dashboard/menu option: explains the problem and waits.
-    /// </summary>
-    private static void ShowInvalidChoice()
-    {
-        Console.WriteLine("Invalid choice. Press any key to try again.");
-        Console.ReadKey();
+        ShowSuccess("Logged out successfully.");
+        Pause();
     }
 
     #endregion
 
+    #region Balance, deposit, withdraw, transfer
 
-    #region Balance,Deposit,Withdraw
     /// <summary>
     /// Shows the account details (name, age, income, balance, credit score)
     /// and every loan of the user: active, pending, rejected, and paid history.
     /// </summary>
     private static void HandleCheckBalance(User user, LoanService loanService)
     {
-        Console.Clear();
-        var loans = loanService.GetLoansForUser(user.Id);
+        AnsiConsole.Clear();
+        WriteHeader("Balance");
+
+        List<Loan> loans = loanService.GetLoansForUser(user.Id);
         int score = loanService.GetCreditScore(user);
         decimal totalRemaining = loans.Where(l => l.Status == LoanStatus.Approved).Sum(l => l.Remaining);
 
-        Console.WriteLine("--- BALANCE ---");
-        Console.WriteLine($"Account holder: {user.UserName}");
-        Console.WriteLine($"Age: {user.Age} | Monthly income: ${user.Income:F2}");
-        Console.WriteLine($"Current balance: ${user.Balance:F2}");
-        Console.WriteLine($"Bank cards: {user.Cards.Count} of {CardService.MaxCardsPerUser} | Money on cards: ${user.Cards.Sum(c => c.Balance):F2}");
-        Console.WriteLine($"Credit score: {score}/100 ({LoanService.GetCreditLabel(score)})");
-        Console.WriteLine($"Total loan balance: ${totalRemaining:F2}");
+        var summary = new Grid()
+            .AddColumn(new GridColumn().NoWrap())
+            .AddColumn();
+
+        summary.AddRow("[grey]Account holder[/]", $"[white]{Markup.Escape(user.UserName)}[/]");
+        summary.AddRow("[grey]Age[/]", user.Age.ToString());
+        summary.AddRow("[grey]Monthly income[/]", $"${user.Income:F2}");
+        summary.AddRow("[grey]Current balance[/]", $"[green]${user.Balance:F2}[/]");
+        summary.AddRow(
+            "[grey]Bank cards[/]",
+            $"{user.Cards.Count} of {CardService.MaxCardsPerUser} [grey](money on cards: ${user.Cards.Sum(c => c.Balance):F2})[/]");
+        summary.AddRow("[grey]Credit score[/]", ScoreMarkup(score));
+        summary.AddRow("[grey]Total loan balance[/]", totalRemaining > 0 ? $"[yellow]${totalRemaining:F2}[/]" : "[green]$0.00[/]");
+
+        AnsiConsole.Write(new Panel(summary)
+        {
+            Header = new PanelHeader("[bold cyan]Account overview[/]", Justify.Left),
+            Border = BoxBorder.Rounded,
+            BorderStyle = BorderStyle,
+            Padding = new Padding(1, 0, 1, 0),
+            Expand = true
+        });
 
         // Polymorphism: one list of the base type holds the user and every card.
         // Each object runs its own GetSummary() version (User uses the base one,
         // BankCard uses the override that also shows the expiration date).
-        var accounts = new List<AccountBase> { user };
+        List<AccountBase> accounts = new() { user };
         accounts.AddRange(user.Cards);
 
-        Console.WriteLine("\nAccounts:");
-        foreach (var account in accounts)
+        AnsiConsole.WriteLine();
+        WriteHeader("Accounts", centered: false);
+
+        var accountsTable = new Table()
+            .Border(TableBorder.Rounded)
+            .BorderStyle(BorderStyle)
+            .Expand();
+
+        accountsTable.AddColumn(new TableColumn("[cyan]Account[/]"));
+        accountsTable.AddColumn(new TableColumn("[cyan]Summary[/]"));
+
+        foreach (AccountBase account in accounts)
         {
-            Console.WriteLine($"  {account.GetSummary()}");
+            accountsTable.AddRow(
+                Markup.Escape(account.GetAccountKind()),
+                Markup.Escape(account.GetSummary()));
         }
 
-        Console.WriteLine("\nYour loans:");
+        AnsiConsole.Write(accountsTable);
+
+        AnsiConsole.WriteLine();
+        WriteHeader("Your loans", centered: false);
         PrintLoans(loans);
 
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        Pause();
     }
 
     /// <summary>
@@ -446,108 +529,87 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleRepayLoan(User user, LoanService loanService)
     {
-        Console.Clear();
+        AnsiConsole.Clear();
+        WriteHeader("Pay loan");
 
-        // Only approved loans can receive payments.
-        var loans = loanService.GetLoansForUser(user.Id)
+        List<Loan> loans = loanService.GetLoansForUser(user.Id)
             .Where(l => l.Status == LoanStatus.Approved)
             .ToList();
 
-        Console.WriteLine("--- PAY LOAN ---");
-        Console.WriteLine($"Your balance: ${user.Balance:F2}");
-        Console.WriteLine("\nYour active loans:");
+        AnsiConsole.MarkupLine($"Your balance: [green]${user.Balance:F2}[/]");
+
+        AnsiConsole.WriteLine();
         PrintLoans(loans);
 
         if (loans.Count == 0)
         {
-            Console.WriteLine("\nPress any key to continue...");
-            Console.ReadKey();
+            Pause();
             return;
         }
 
-        int loanId = ReadInt("\nEnter the ID of the loan to pay (0 to cancel): ");
-
-        if (loanId == 0)
-        {
-            Console.WriteLine("Payment cancelled.");
-            Console.ReadKey();
-            return;
-        }
-
-        Loan? loan = loans.FirstOrDefault(l => l.Id == loanId);
+        Loan? loan = SelectFrom(
+            "[bold cyan]Select the loan to pay[/]",
+            loans,
+            value => $"Loan #{value.Id} - {value.Type} - ${value.Remaining:F2} remaining");
 
         if (loan is null)
         {
-            Console.WriteLine("There is no active loan with that ID.");
-            Console.ReadKey();
+            ShowInfo("Payment cancelled.");
+            Pause();
             return;
         }
 
-        Console.WriteLine($"\n--- LOAN #{loan.Id} ({loan.Type}) ---");
-        Console.WriteLine($"Monthly payment: ${loan.EffectiveMonthlyPayment:F2}");
-        Console.WriteLine($"Paid so far: ${loan.AmountPaid:F2} of ${loan.TotalRepayment:F2}");
-        Console.WriteLine($"Remaining: ${loan.Remaining:F2}");
-        Console.WriteLine($"Next payment due: {loan.NextDueDate:yyyy-MM-dd}");
-        Console.WriteLine($"Late fees so far: ${loan.LateFees:F2}");
+        ShowLoanPaymentDetails(loan);
 
-        if (loan.IsOverdue)
-        {
-            Console.WriteLine("This loan is overdue. A 5% late fee per overdue month will be added.");
-        }
-
-        decimal amount = ReadDecimal("\nPayment amount (0 to cancel): $");
+        decimal amount = ReadDecimal("[green]Payment amount (0 to cancel):[/] $");
 
         if (amount <= 0)
         {
-            Console.WriteLine("Payment cancelled.");
-            Console.ReadKey();
+            ShowInfo("Payment cancelled.");
+            Pause();
             return;
         }
 
-        Console.Write($"Pay ${amount:F2} on loan #{loan.Id}? (y/n): ");
-        string confirm = Console.ReadLine() ?? string.Empty;
+        bool confirmed = AnsiConsole.Confirm(
+            $"[yellow]Pay ${amount:F2} on loan #{loan.Id}?[/]",
+            false);
 
-        if (confirm.ToLower() != "y")
+        if (!confirmed)
         {
-            Console.WriteLine("Payment cancelled.");
-            Console.ReadKey();
+            ShowInfo("Payment cancelled.");
+            Pause();
             return;
         }
 
-        var result = loanService.RepayLoan(user, loanId, amount);
-        Console.WriteLine($"\n{result.Message}");
-
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        ShowResult(loanService.RepayLoan(user, loan.Id, amount));
+        Pause();
     }
 
-    /// <summary>
-    /// Prints a table of loans: ID, type, status, principal, total, paid, remaining,
-    /// and next due date. Overdue loans show "OVERDUE" instead of "Approved".
-    /// Rejection reasons are printed below the table.
-    /// </summary>
-    private static void PrintLoans(List<Loan> loans)
+    private static void ShowLoanPaymentDetails(Loan loan)
     {
-        if (loans.Count == 0)
+        var details = new Grid()
+            .AddColumn(new GridColumn().NoWrap())
+            .AddColumn();
+
+        details.AddRow("[grey]Monthly payment[/]", $"${loan.EffectiveMonthlyPayment:F2}");
+        details.AddRow("[grey]Paid so far[/]", $"[green]${loan.AmountPaid:F2}[/] of ${loan.TotalRepayment:F2}");
+        details.AddRow("[grey]Remaining[/]", $"[yellow]${loan.Remaining:F2}[/]");
+        details.AddRow("[grey]Next payment due[/]", loan.NextDueDate.ToString("yyyy-MM-dd"));
+        details.AddRow("[grey]Late fees so far[/]", $"${loan.LateFees:F2}");
+
+        AnsiConsole.WriteLine();
+        AnsiConsole.Write(new Panel(details)
         {
-            Console.WriteLine("You have no loans.");
-            return;
-        }
+            Header = new PanelHeader($"[bold cyan]Loan #{loan.Id} ({Markup.Escape(loan.Type.ToString())})[/]", Justify.Left),
+            Border = BoxBorder.Rounded,
+            BorderStyle = BorderStyle,
+            Padding = new Padding(1, 0, 1, 0),
+            Expand = true
+        });
 
-        Console.WriteLine($"{"ID",-4} {"Type",-9} {"Status",-9} {"Principal",11} {"Total",11} {"Paid",11} {"Remaining",11} {"Next Due",-10}");
-        Console.WriteLine(new string('-', 82));
-
-        foreach (var loan in loans)
+        if (loan.IsOverdue)
         {
-            string status = loan.IsOverdue ? "OVERDUE" : loan.Status.ToString();
-            string dueDate = loan.Status == LoanStatus.Approved ? loan.NextDueDate.ToString("yyyy-MM-dd") : "-";
-
-            Console.WriteLine($"{loan.Id,-4} {loan.Type,-9} {status,-9} {loan.Principal,11:F2} {loan.TotalRepayment,11:F2} {loan.AmountPaid,11:F2} {loan.Remaining,11:F2} {dueDate,-10}");
-        }
-
-        foreach (var loan in loans.Where(l => l.Status == LoanStatus.Rejected && l.RejectionReason.Length > 0))
-        {
-            Console.WriteLine($"\nLoan #{loan.Id} was rejected. Reason: {loan.RejectionReason}");
+            ShowWarning("This loan is overdue. A 5% late fee per overdue month will be added.");
         }
     }
 
@@ -557,22 +619,20 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleDeposit(User user, BankService bankService)
     {
-        Console.Clear();
-        Console.WriteLine("--- DEPOSIT ---");
+        AnsiConsole.Clear();
+        WriteHeader("Deposit");
 
-        decimal amount = ReadAmount();
+        decimal amount = ReadDecimal("[green]Amount to deposit:[/] $");
+
         if (amount <= 0)
         {
-            Console.WriteLine("Invalid amount. Please enter a number greater than zero.");
-            Console.ReadKey();
+            ShowError("Invalid amount. Please enter a number greater than zero.");
+            Pause();
             return;
         }
 
-        var result = bankService.Deposit(user, amount);
-        Console.WriteLine(result.Message);
-
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        ShowResult(bankService.Deposit(user, amount));
+        Pause();
     }
 
     /// <summary>
@@ -581,22 +641,20 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleWithdraw(User user, BankService bankService)
     {
-        Console.Clear();
-        Console.WriteLine("--- WITHDRAW ---");
+        AnsiConsole.Clear();
+        WriteHeader("Withdraw");
 
-        decimal amount = ReadAmount();
+        decimal amount = ReadDecimal("[green]Amount to withdraw:[/] $");
+
         if (amount <= 0)
         {
-            Console.WriteLine("Invalid amount. Please enter a number greater than zero.");
-            Console.ReadKey();
+            ShowError("Invalid amount. Please enter a number greater than zero.");
+            Pause();
             return;
         }
 
-        var result = bankService.Withdraw(user, amount);
-        Console.WriteLine(result.Message);
-
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        ShowResult(bankService.Withdraw(user, amount));
+        Pause();
     }
 
     /// <summary>
@@ -605,42 +663,39 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleTransfer(User user, BankService bankService)
     {
-        Console.Clear();
-        Console.WriteLine("--- TRANSFER MONEY ---");
-        Console.WriteLine($"Your balance: ${user.Balance:F2}");
+        AnsiConsole.Clear();
+        WriteHeader("Transfer money");
 
-        Console.Write("Recipient username: ");
-        string recipientUserName = (Console.ReadLine() ?? string.Empty).Trim();
+        AnsiConsole.MarkupLine($"Your balance: [green]${user.Balance:F2}[/]");
 
-        decimal amount = ReadDecimal("Amount to transfer: $");
+        string recipientUserName = ReadText("[green]Recipient username:[/]").Trim();
+        decimal amount = ReadDecimal("[green]Amount to transfer:[/] $");
+
         if (amount <= 0)
         {
-            Console.WriteLine("Invalid amount. Please enter a number greater than zero.");
-            Console.ReadKey();
+            ShowError("Invalid amount. Please enter a number greater than zero.");
+            Pause();
             return;
         }
 
-        Console.Write($"Send ${amount:F2} to '{recipientUserName}'? (y/n): ");
-        string confirm = Console.ReadLine() ?? string.Empty;
+        bool confirmed = AnsiConsole.Confirm(
+            $"[yellow]Send ${amount:F2} to '{Markup.Escape(recipientUserName)}'?[/]",
+            false);
 
-        if (confirm.ToLower() != "y")
+        if (!confirmed)
         {
-            Console.WriteLine("Transfer cancelled.");
-            Console.ReadKey();
+            ShowInfo("Transfer cancelled.");
+            Pause();
             return;
         }
 
-        var result = bankService.Transfer(user, recipientUserName, amount);
-        Console.WriteLine($"\n{result.Message}");
-
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        ShowResult(bankService.Transfer(user, recipientUserName, amount));
+        Pause();
     }
 
     #endregion
 
-
-    #region Bank Cards
+    #region Bank cards
 
     /// <summary>
     /// Bank Card menu, shared by clients and admins.
@@ -650,55 +705,70 @@ internal class ConsoleUI
     {
         while (true)
         {
-            Console.Clear();
-            Console.WriteLine("--- BANK CARDS ---");
-            Console.WriteLine($"Cards: {user.Cards.Count} of {CardService.MaxCardsPerUser} | Main balance: ${user.Balance:F2}");
-            Console.WriteLine("1. Create a new card");
-            Console.WriteLine("2. View my cards");
-            Console.WriteLine("3. Move money: main account -> card");
-            Console.WriteLine("4. Move money: card -> main account");
-            Console.WriteLine("5. Transfer money between cards");
-            Console.WriteLine("6. Deposit money onto a card");
-            Console.WriteLine("7. Withdraw money from a card");
-            Console.WriteLine("8. Delete a card");
-            Console.WriteLine("9. Back");
-            Console.Write("Select option: ");
+            AnsiConsole.Clear();
+            WriteHeader("Bank cards");
 
-            string choice = (Console.ReadLine() ?? string.Empty).ToLower();
+            var summary = new Grid()
+                .AddColumn(new GridColumn().NoWrap())
+                .AddColumn();
+
+            summary.AddRow("[grey]Cards[/]", $"{user.Cards.Count} of {CardService.MaxCardsPerUser}");
+            summary.AddRow("[grey]Main balance[/]", $"[green]${user.Balance:F2}[/]");
+            summary.AddRow("[grey]Money on cards[/]", $"[green]${user.Cards.Sum(c => c.Balance):F2}[/]");
+
+            AnsiConsole.Write(new Panel(summary)
+            {
+                Header = new PanelHeader("[bold cyan]Card overview[/]", Justify.Left),
+                Border = BoxBorder.Rounded,
+                BorderStyle = BorderStyle,
+                Padding = new Padding(1, 0, 1, 0),
+                Expand = true
+            });
+
+            string choice = AnsiConsole.Prompt(
+                new SelectionPrompt<string>()
+                    .Title("[bold cyan]Card menu[/]")
+                    .PageSize(10)
+                    .HighlightStyle(HighlightStyle)
+                    .AddChoices(
+                        CardCreate,
+                        CardView,
+                        CardLoad,
+                        CardUnload,
+                        CardTransfer,
+                        CardDeposit,
+                        CardWithdraw,
+                        CardDelete,
+                        CardBack));
 
             switch (choice)
             {
-                case "1":
+                case CardCreate:
                     HandleCreateCard(user, cardService);
                     break;
-                case "2":
+                case CardView:
                     HandleViewCards(user);
                     break;
-                case "3":
+                case CardLoad:
                     HandleLoadCard(user, cardService);
                     break;
-                case "4":
+                case CardUnload:
                     HandleUnloadCard(user, cardService);
                     break;
-                case "5":
+                case CardTransfer:
                     HandleCardTransfer(user, cardService);
                     break;
-                case "6":
+                case CardDeposit:
                     HandleCardDeposit(user, cardService);
                     break;
-                case "7":
+                case CardWithdraw:
                     HandleCardWithdraw(user, cardService);
                     break;
-                case "8":
+                case CardDelete:
                     HandleDeleteCard(user, cardService);
                     break;
-                case "9":
-                case "back":
+                case CardBack:
                     return;
-                default:
-                    Console.WriteLine("Invalid choice. Press any key to try again.");
-                    Console.ReadKey();
-                    break;
             }
         }
     }
@@ -710,27 +780,22 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleCreateCard(User user, CardService cardService)
     {
-        Console.Clear();
-        Console.WriteLine("--- CREATE A BANK CARD ---");
-        Console.WriteLine($"You have {user.Cards.Count} of {CardService.MaxCardsPerUser} cards.");
+        AnsiConsole.Clear();
+        WriteHeader("Create a bank card");
+        AnsiConsole.MarkupLine($"You have {user.Cards.Count} of {CardService.MaxCardsPerUser} cards.");
 
         if (!CardService.CanCreateCard(user))
         {
-            Console.WriteLine($"\nCard limit reached. You can only have {CardService.MaxCardsPerUser} cards.");
-            Console.WriteLine("Delete a card first if you want to create a new one.");
-            Console.WriteLine("\nPress any key to continue...");
-            Console.ReadKey();
+            ShowError($"Card limit reached. You can only have {CardService.MaxCardsPerUser} cards.");
+            AnsiConsole.MarkupLine("[grey]Delete a card first if you want to create a new one.[/]");
+            Pause();
             return;
         }
 
-        Console.Write("\nCard name (for example Shopping or Savings): ");
-        string cardName = (Console.ReadLine() ?? string.Empty).Trim();
+        string cardName = ReadText("[green]Card name (for example Shopping or Savings):[/]").Trim();
 
-        var result = cardService.CreateCard(user, cardName);
-        Console.WriteLine($"\n{result.Message}");
-
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        ShowResult(cardService.CreateCard(user, cardName));
+        Pause();
     }
 
     /// <summary>
@@ -739,20 +804,19 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleViewCards(User user)
     {
-        Console.Clear();
-        Console.WriteLine("--- MY CARDS ---");
-        Console.WriteLine($"Main account balance: ${user.Balance:F2}");
-        Console.WriteLine();
+        AnsiConsole.Clear();
+        WriteHeader("My cards");
+        AnsiConsole.MarkupLine($"Main account balance: [green]${user.Balance:F2}[/]");
 
+        AnsiConsole.WriteLine();
         PrintCards(user.Cards);
 
         if (user.Cards.Count > 0)
         {
-            Console.WriteLine($"\nTotal money on cards: ${user.Cards.Sum(c => c.Balance):F2}");
+            AnsiConsole.MarkupLine($"\nTotal money on cards: [green]${user.Cards.Sum(c => c.Balance):F2}[/]");
         }
 
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        Pause();
     }
 
     /// <summary>
@@ -760,23 +824,22 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleLoadCard(User user, CardService cardService)
     {
-        Console.Clear();
-        Console.WriteLine("--- MAIN ACCOUNT -> CARD ---");
-        Console.WriteLine($"Main account balance: ${user.Balance:F2}\n");
+        AnsiConsole.Clear();
+        WriteHeader("Main account -> card");
+        AnsiConsole.MarkupLine($"Main account balance: [green]${user.Balance:F2}[/]\n");
 
         BankCard? card = SelectCard(user);
+
         if (card is null)
         {
-            Console.ReadKey();
+            Pause();
             return;
         }
 
-        decimal amount = ReadDecimal("Amount to move: $");
-        var result = cardService.LoadCard(user, card, amount);
+        decimal amount = ReadDecimal("[green]Amount to move:[/] $");
 
-        Console.WriteLine($"\n{result.Message}");
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        ShowResult(cardService.LoadCard(user, card, amount));
+        Pause();
     }
 
     /// <summary>
@@ -784,23 +847,22 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleUnloadCard(User user, CardService cardService)
     {
-        Console.Clear();
-        Console.WriteLine("--- CARD -> MAIN ACCOUNT ---");
-        Console.WriteLine($"Main account balance: ${user.Balance:F2}\n");
+        AnsiConsole.Clear();
+        WriteHeader("Card -> main account");
+        AnsiConsole.MarkupLine($"Main account balance: [green]${user.Balance:F2}[/]\n");
 
         BankCard? card = SelectCard(user);
+
         if (card is null)
         {
-            Console.ReadKey();
+            Pause();
             return;
         }
 
-        decimal amount = ReadDecimal("Amount to move: $");
-        var result = cardService.UnloadCard(user, card, amount);
+        decimal amount = ReadDecimal("[green]Amount to move:[/] $");
 
-        Console.WriteLine($"\n{result.Message}");
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        ShowResult(cardService.UnloadCard(user, card, amount));
+        Pause();
     }
 
     /// <summary>
@@ -808,22 +870,21 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleCardDeposit(User user, CardService cardService)
     {
-        Console.Clear();
-        Console.WriteLine("--- DEPOSIT ONTO A CARD ---\n");
+        AnsiConsole.Clear();
+        WriteHeader("Deposit onto a card");
 
         BankCard? card = SelectCard(user);
+
         if (card is null)
         {
-            Console.ReadKey();
+            Pause();
             return;
         }
 
-        decimal amount = ReadDecimal("Deposit amount: $");
-        var result = cardService.DepositToCard(user, card, amount);
+        decimal amount = ReadDecimal("[green]Deposit amount:[/] $");
 
-        Console.WriteLine($"\n{result.Message}");
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        ShowResult(cardService.DepositToCard(user, card, amount));
+        Pause();
     }
 
     /// <summary>
@@ -831,22 +892,21 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleCardWithdraw(User user, CardService cardService)
     {
-        Console.Clear();
-        Console.WriteLine("--- WITHDRAW FROM A CARD ---\n");
+        AnsiConsole.Clear();
+        WriteHeader("Withdraw from a card");
 
         BankCard? card = SelectCard(user);
+
         if (card is null)
         {
-            Console.ReadKey();
+            Pause();
             return;
         }
 
-        decimal amount = ReadDecimal("Withdrawal amount: $");
-        var result = cardService.WithdrawFromCard(user, card, amount);
+        decimal amount = ReadDecimal("[green]Withdrawal amount:[/] $");
 
-        Console.WriteLine($"\n{result.Message}");
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        ShowResult(cardService.WithdrawFromCard(user, card, amount));
+        Pause();
     }
 
     /// <summary>
@@ -855,39 +915,38 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleCardTransfer(User user, CardService cardService)
     {
-        Console.Clear();
-        Console.WriteLine("--- CARD -> CARD ---");
+        AnsiConsole.Clear();
+        WriteHeader("Card -> card");
 
         if (user.Cards.Count < 2)
         {
-            Console.WriteLine("\nYou need at least 2 cards to transfer between cards.");
-            Console.WriteLine("\nPress any key to continue...");
-            Console.ReadKey();
+            ShowError("You need at least 2 cards to transfer between cards.");
+            Pause();
             return;
         }
 
-        Console.WriteLine("\nFrom which card?");
+        AnsiConsole.MarkupLine("[cyan]From which card?[/]");
         BankCard? fromCard = SelectCard(user);
+
         if (fromCard is null)
         {
-            Console.ReadKey();
+            Pause();
             return;
         }
 
-        Console.WriteLine("\nTo which card?");
+        AnsiConsole.MarkupLine("\n[cyan]To which card?[/]");
         BankCard? toCard = SelectCard(user);
+
         if (toCard is null)
         {
-            Console.ReadKey();
+            Pause();
             return;
         }
 
-        decimal amount = ReadDecimal("Amount to transfer: $");
-        var result = cardService.TransferBetweenCards(user, fromCard, toCard, amount);
+        decimal amount = ReadDecimal("[green]Amount to transfer:[/] $");
 
-        Console.WriteLine($"\n{result.Message}");
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        ShowResult(cardService.TransferBetweenCards(user, fromCard, toCard, amount));
+        Pause();
     }
 
     /// <summary>
@@ -896,106 +955,66 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleDeleteCard(User user, CardService cardService)
     {
-        Console.Clear();
-        Console.WriteLine("--- DELETE A CARD ---");
+        AnsiConsole.Clear();
+        WriteHeader("Delete a card");
 
         BankCard? card = SelectCard(user);
+
         if (card is null)
         {
-            Console.ReadKey();
+            Pause();
             return;
         }
 
-        Console.WriteLine($"\nCard: \"{card.Name}\" ({card.MaskedNumber})");
-        Console.WriteLine($"Balance on card: ${card.Balance:F2}");
+        var details = new Grid()
+            .AddColumn(new GridColumn().NoWrap())
+            .AddColumn();
 
-        Console.Write("Are you sure you want to delete this card? (y/n): ");
-        string confirm = (Console.ReadLine() ?? string.Empty).ToLower();
+        details.AddRow("[grey]Card[/]", $"[white]{Markup.Escape(card.Name)}[/]");
+        details.AddRow("[grey]Number[/]", Markup.Escape(card.MaskedNumber));
+        details.AddRow("[grey]Balance[/]", $"[green]${card.Balance:F2}[/]");
 
-        if (confirm != "y")
+        AnsiConsole.WriteLine();
+        AnsiConsole.Write(new Panel(details)
         {
-            Console.WriteLine("Deletion cancelled.");
-            Console.ReadKey();
+            Header = new PanelHeader("[bold red]Delete card[/]", Justify.Left),
+            Border = BoxBorder.Rounded,
+            BorderStyle = new Style(foreground: Color.Red),
+            Padding = new Padding(1, 0, 1, 0),
+            Expand = true
+        });
+
+        bool confirmed = AnsiConsole.Confirm(
+            "[yellow]Are you sure you want to delete this card?[/]",
+            false);
+
+        if (!confirmed)
+        {
+            ShowInfo("Deletion cancelled.");
+            Pause();
             return;
         }
 
-        var result = cardService.DeleteCard(user, card);
-        Console.WriteLine($"\n{result.Message}");
-
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
-    }
-
-    /// <summary>
-    /// Prints the user's cards as a numbered table (1-3) so the user can pick one.
-    /// </summary>
-    private static void PrintCards(List<BankCard> cards)
-    {
-        if (cards.Count == 0)
-        {
-            Console.WriteLine("You have no cards yet. Create one first.");
-            return;
-        }
-
-        Console.WriteLine($"{"#",-3} {"Name",-14} {"Card Number",-21} {"Holder",-12} {"Expires",-8} {"CVV",-4} {"Balance",12}");
-        Console.WriteLine(new string('-', 80));
-
-        for (int i = 0; i < cards.Count; i++)
-        {
-            BankCard card = cards[i];
-
-            Console.WriteLine($"{i + 1,-3} {card.Name,-14} {card.FormattedNumber,-21} {card.CardHolderName,-12} {card.ExpirationDate:MM/yy,-8} {card.CVV,-4} {card.Balance,12:F2}");
-        }
-    }
-
-    /// <summary>
-    /// Shows the card list and asks which card to use.
-    /// Returns <c>null</c> when the user has no cards or cancels by entering 0.
-    /// </summary>
-    private static BankCard? SelectCard(User user)
-    {
-        if (!user.Cards.Any())
-        {
-            Console.WriteLine("You have no cards yet. Create one from the Bank Cards menu first.");
-            return null;
-        }
-
-        PrintCards(user.Cards);
-
-        int number = ReadInt("\nEnter the card number from the list (0 to cancel): ");
-
-        if (number == 0)
-        {
-            Console.WriteLine("Cancelled.");
-            return null;
-        }
-
-        if (number < 1 || number > user.Cards.Count)
-        {
-            Console.WriteLine("There is no card with that number.");
-            return null;
-        }
-
-        return user.Cards[number - 1];
+        ShowResult(cardService.DeleteCard(user, card));
+        Pause();
     }
 
     #endregion
 
-
     #region Transactions
+
     /// <summary>
     /// Shows the logged-in user's own transactions, newest first.
     /// </summary>
     private static void HandleMyTransactions(User user, TransactionService transactionService)
     {
-        Console.Clear();
-        var transactions = transactionService.GetTransactionsForUser(user.Id);
+        AnsiConsole.Clear();
+        WriteHeader("Transaction history");
 
-        Console.WriteLine("--- TRANSACTION HISTORY ---");
+        List<Transaction> transactions = transactionService.GetTransactionsForUser(user.Id);
         PrintTransactions(transactions);
 
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        Pause();
     }
 
     /// <summary>
@@ -1003,377 +1022,19 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleAllTransactions(TransactionService transactionService)
     {
-        Console.Clear();
-        var transactions = transactionService.GetAllTransactions();
+        AnsiConsole.Clear();
+        WriteHeader("All transactions (admin)");
 
-        Console.WriteLine("--- ALL TRANSACTIONS (ADMIN) ---");
+        List<Transaction> transactions = transactionService.GetAllTransactions();
         PrintTransactions(transactions);
 
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
-    }
-
-    /// <summary>
-    /// Prints a table of transactions: ID, date, user, type, amount, and description.
-    /// Prints "No transactions found." when there is nothing to show.
-    /// </summary>
-    private static void PrintTransactions(List<Transaction> transactions)
-    {
-        if (transactions.Count == 0)
-        {
-            Console.WriteLine("No transactions found.");
-            return;
-        }
-
-        Console.WriteLine($"{"ID",-4} {"Date",-16} {"User",-15} {"Type",-14} {"Amount",10} Description");
-        Console.WriteLine(new string('-', 80));
-
-        foreach (var t in transactions)
-        {
-            Console.WriteLine($"{t.Id,-4} {t.Date.ToString("yyyy-MM-dd HH:mm"),-16} {t.UserName,-15} {t.Type,-14} {t.Amount,10:F2} {t.Description}");
-        }
-    }
-    #endregion
-
-
-    #region Admin
-
-
-
-    /// <summary>
-    /// Admin-only screen: lists all loan requests waiting for a decision.
-    /// The admin picks an ID and presses 'a' to approve (money is added to the client)
-    /// or 'r' to reject (no money is given).
-    /// </summary>
-    /// <summary>
-    /// Admin-only screen: lists all loan requests waiting for a decision.
-    /// The table also shows each client's credit score.
-    /// The admin picks an ID and presses 'a' to approve (money is added to the client)
-    /// or 'r' to reject (no money is given, and the reason is stored for the client).
-    /// </summary>
-    private static void HandleLoanRequests(LoanService loanService)
-    {
-        Console.Clear();
-
-        var requests = loanService.GetPendingLoans();
-
-        Console.WriteLine("--- LOAN REQUESTS (ADMIN) ---");
-
-        if (requests.Count == 0)
-        {
-            Console.WriteLine("There are no pending loan requests.");
-            Console.WriteLine("\nPress any key to continue...");
-            Console.ReadKey();
-            return;
-        }
-
-        Console.WriteLine($"{"ID",-4} {"User",-14} {"Type",-9} {"Principal",10} {"Rate",5} {"Years",5} {"Total",10} {"Score",5}");
-        Console.WriteLine(new string('-', 69));
-
-        foreach (var loan in requests)
-        {
-            int score = loanService.GetCreditScore(loan.UserId);
-
-            Console.WriteLine($"{loan.Id,-4} {loan.UserName,-14} {loan.Type,-9} {loan.Principal,10:F2} {loan.AnnualRate,4}% {loan.Years,5} {loan.TotalRepayment,10:F2} {score,5}");
-        }
-
-        int loanId = ReadInt("\nEnter the ID of the loan request to review (0 to cancel): ");
-
-        if (loanId == 0)
-        {
-            Console.WriteLine("Review cancelled.");
-            Console.ReadKey();
-            return;
-        }
-
-        Console.Write("Approve (a) or reject (r) this loan request? ");
-        string decision = (Console.ReadLine() ?? string.Empty).ToLower();
-
-        if (decision == "a")
-        {
-            var result = loanService.ApproveLoan(loanId);
-            Console.WriteLine($"\n{result.Message}");
-        }
-        else if (decision == "r")
-        {
-            Console.Write("Reason for rejection: ");
-            string reason = Console.ReadLine() ?? string.Empty;
-
-            var result = loanService.RejectLoan(loanId, reason);
-            Console.WriteLine($"\n{result.Message}");
-        }
-        else
-        {
-            Console.WriteLine("\nInvalid choice. No changes were made.");
-        }
-
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
-    }
-
-    /// <summary>
-    /// Admin-only screen: shows every registered user with age, income, role, and balance.
-    /// </summary>
-    private static void HandleViewAllUsers(AuthService authService)
-    {
-        Console.Clear();
-        var users = authService.GetAllUsers();
-
-        Console.WriteLine("--- ALL USERS ---");
-        PrintUsers(users);
-
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
-    }
-
-    /// <summary>
-    /// Admin-only screen: deletes a user after asking for confirmation.
-    /// The admin cannot delete their own account, and the deleted user can no longer log in.
-    /// </summary>
-    private static void HandleDeleteUser(AuthService authService, User admin)
-    {
-        Console.Clear();
-        var users = authService.GetAllUsers();
-
-        Console.WriteLine("--- DELETE USER ---");
-        PrintUsers(users);
-
-        Console.Write("\nEnter the ID of the user to delete (0 to cancel): ");
-        string input = Console.ReadLine() ?? string.Empty;
-
-        if (!int.TryParse(input, out int id) || id == 0)
-        {
-            Console.WriteLine("Deletion cancelled.");
-            Console.ReadKey();
-            return;
-        }
-
-        if (id == admin.Id)
-        {
-            Console.WriteLine("You cannot delete your own account.");
-            Console.ReadKey();
-            return;
-        }
-
-        User? target = users.FirstOrDefault(u => u.Id == id);
-
-        if (target is null)
-        {
-            Console.WriteLine("User not found.");
-            Console.ReadKey();
-            return;
-        }
-
-        Console.Write($"Are you sure you want to delete '{target.UserName}'? (y/n): ");
-        string confirm = Console.ReadLine() ?? string.Empty;
-
-        if (confirm.ToLower() != "y")
-        {
-            Console.WriteLine("Deletion cancelled.");
-            Console.ReadKey();
-            return;
-        }
-
-        if (authService.DeleteUser(id))
-        {
-            Console.WriteLine($"User '{target.UserName}' was deleted. They can no longer log in.");
-        }
-        else
-        {
-            Console.WriteLine("Failed to delete the user.");
-        }
-
-        Console.ReadKey();
-    }
-
-    /// <summary>
-    /// Admin-only screen: freezes or unfreezes a user account.
-    /// A frozen user cannot log in until the account is unfrozen.
-    /// The admin cannot freeze their own account.
-    /// </summary>
-    private static void HandleFreezeUser(AuthService authService, User admin)
-    {
-        Console.Clear();
-        var users = authService.GetAllUsers();
-
-        Console.WriteLine("--- FREEZE / UNFREEZE USER ---");
-        PrintUsers(users);
-
-        int id = ReadInt("\nEnter the ID of the user to freeze/unfreeze (0 to cancel): ");
-
-        if (id == 0)
-        {
-            Console.WriteLine("Cancelled.");
-            Console.ReadKey();
-            return;
-        }
-
-        if (id == admin.Id)
-        {
-            Console.WriteLine("You cannot freeze your own account.");
-            Console.ReadKey();
-            return;
-        }
-
-        User? target = users.FirstOrDefault(u => u.Id == id);
-
-        if (target is null)
-        {
-            Console.WriteLine("User not found.");
-            Console.ReadKey();
-            return;
-        }
-
-        string action = target.IsFrozen ? "unfreeze" : "freeze";
-
-        Console.Write($"Are you sure you want to {action} '{target.UserName}'? (y/n): ");
-        string confirm = Console.ReadLine() ?? string.Empty;
-
-        if (confirm.ToLower() != "y")
-        {
-            Console.WriteLine("Cancelled.");
-            Console.ReadKey();
-            return;
-        }
-
-        bool newState = !target.IsFrozen;
-
-        if (authService.SetUserFrozen(id, newState))
-        {
-            string result = newState
-                ? $"User '{target.UserName}' is now frozen and cannot log in."
-                : $"User '{target.UserName}' was unfrozen and can log in again.";
-
-            Console.WriteLine(result);
-        }
-        else
-        {
-            Console.WriteLine("Failed to update the account.");
-        }
-
-        Console.ReadKey();
-    }
-
-    /// <summary>
-    /// Prints a table of users: ID, username, age, income, role, card count, status, and balance.
-    /// </summary>
-    private static void PrintUsers(List<User> users)
-    {
-        if (users.Count == 0)
-        {
-            Console.WriteLine("No users found.");
-            return;
-        }
-
-        Console.WriteLine($"{"ID",-4} {"Username",-15} {"Age",4} {"Income",10} {"Role",-8} {"Cards",6} {"Status",-8} {"Balance",10}");
-        Console.WriteLine(new string('-', 77));
-
-        foreach (var u in users)
-        {
-            string status = u.IsFrozen ? "Frozen" : "Active";
-
-            Console.WriteLine($"{u.Id,-4} {u.UserName,-15} {u.Age,4} {u.Income,10:F2} {u.Role,-8} {u.Cards.Count,6} {status,-8} {u.Balance,10:F2}");
-        }
-    }
-
-    /// <summary>
-    /// Reads a password without showing it: each typed character is printed as '*'.
-    /// Backspace removes the last character, and Enter ends the input.
-    /// Used for passwords and for the admin security code.
-    /// </summary>
-    private static string ReadPassword()
-    {
-        string password = string.Empty;
-
-        while (true)
-        {
-            ConsoleKeyInfo key = Console.ReadKey(intercept: true);
-
-            if (key.Key == ConsoleKey.Enter)
-            {
-                Console.WriteLine();
-                return password;
-            }
-
-            if (key.Key == ConsoleKey.Backspace)
-            {
-                if (password.Length > 0)
-                {
-                    password = password.Substring(0, password.Length - 1);
-                    Console.Write("\b \b");
-                }
-
-                continue;
-            }
-
-            if (!char.IsControl(key.KeyChar))
-            {
-                password += key.KeyChar;
-                Console.Write("*");
-            }
-        }
-    }
-
-    /// <summary>
-    /// Asks for a money amount using the default "Enter amount" prompt.
-    /// </summary>
-    private static decimal ReadAmount()
-    {
-        return ReadDecimal("Enter amount: ");
-    }
-
-    /// <summary>
-    /// Reads a decimal number from the console.
-    /// Returns -1 when the input is not a valid number, so callers can treat
-    /// "invalid" and "too small" the same way.
-    /// </summary>
-    private static decimal ReadDecimal(string prompt)
-    {
-        Console.Write(prompt);
-        string input = Console.ReadLine() ?? string.Empty;
-
-        if (decimal.TryParse(input, out decimal value))
-        {
-            return value;
-        }
-
-        return -1;
-    }
-
-    /// <summary>
-    /// Reads a whole number from the console (for age, loan years, and IDs).
-    /// Returns -1 when the input is not a valid number.
-    /// </summary>
-    private static int ReadInt(string prompt)
-    {
-        Console.Write(prompt);
-        string input = Console.ReadLine() ?? string.Empty;
-
-        if (int.TryParse(input, out int value))
-        {
-            return value;
-        }
-
-        return -1;
-    }
-
-    /// <summary>
-    /// Asks for the admin secret code (hidden while typing) and checks it
-    /// with <see cref="AuthService.VerifyAdminCode"/>.
-    /// Returns true only for the correct code.
-    /// </summary>
-    private static bool VerifyAdminCode(AuthService authService)
-    {
-        Console.Write("Enter Admin Security Code: ");
-        string code = ReadPassword();
-
-        return authService.VerifyAdminCode(code);
+        Pause();
     }
 
     #endregion
-
 
     #region Loans
+
     /// <summary>
     /// Loan menu: apply for a Simple or Compound loan, view loan history, or go back.
     /// </summary>
@@ -1381,34 +1042,50 @@ internal class ConsoleUI
     {
         while (true)
         {
-            Console.Clear();
-            Console.WriteLine("--- LOANS ---");
-            Console.WriteLine("1. Simple Interest Loan");
-            Console.WriteLine("2. Compound Interest Loan");
-            Console.WriteLine("3. My Loans & History");
-            Console.WriteLine("4. Back");
-            Console.Write("Select option: ");
+            AnsiConsole.Clear();
+            WriteHeader("Loans");
 
-            string choice = Console.ReadLine() ?? string.Empty;
+            int score = loanService.GetCreditScore(user);
+            decimal activeBalance = loanService.GetLoansForUser(user.Id)
+                .Where(l => l.Status == LoanStatus.Approved)
+                .Sum(l => l.Remaining);
 
-            switch (choice?.ToLower())
+            var summary = new Grid()
+                .AddColumn(new GridColumn().NoWrap())
+                .AddColumn();
+
+            summary.AddRow("[grey]Credit score[/]", ScoreMarkup(score));
+            summary.AddRow("[grey]Active loan balance[/]", activeBalance > 0 ? $"[yellow]${activeBalance:F2}[/]" : "[green]$0.00[/]");
+
+            AnsiConsole.Write(new Panel(summary)
             {
-                case "1":
+                Header = new PanelHeader("[bold cyan]Loan overview[/]", Justify.Left),
+                Border = BoxBorder.Rounded,
+                BorderStyle = BorderStyle,
+                Padding = new Padding(1, 0, 1, 0),
+                Expand = true
+            });
+
+            string choice = AnsiConsole.Prompt(
+                new SelectionPrompt<string>()
+                    .Title("[bold cyan]Loan menu[/]")
+                    .PageSize(6)
+                    .HighlightStyle(HighlightStyle)
+                    .AddChoices(LoanSimple, LoanCompound, LoanHistory, LoanBack));
+
+            switch (choice)
+            {
+                case LoanSimple:
                     HandleLoanApplication(user, loanService, LoanType.Simple);
                     break;
-                case "2":
+                case LoanCompound:
                     HandleLoanApplication(user, loanService, LoanType.Compound);
                     break;
-                case "3":
+                case LoanHistory:
                     HandleMyLoans(user, loanService);
                     break;
-                case "4":
-                case "back":
+                case LoanBack:
                     return;
-                default:
-                    Console.WriteLine("Invalid choice. Press any key to try again.");
-                    Console.ReadKey();
-                    break;
             }
         }
     }
@@ -1419,34 +1096,62 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleMyLoans(User user, LoanService loanService)
     {
-        Console.Clear();
+        AnsiConsole.Clear();
+        WriteHeader("My loans & history");
 
-        var loans = loanService.GetLoansForUser(user.Id);
+        List<Loan> loans = loanService.GetLoansForUser(user.Id);
         int score = loanService.GetCreditScore(user);
         decimal activeBalance = loans.Where(l => l.Status == LoanStatus.Approved).Sum(l => l.Remaining);
 
-        Console.WriteLine("--- MY LOANS & HISTORY ---");
-        Console.WriteLine($"Credit score: {score}/100 ({LoanService.GetCreditLabel(score)})");
-        Console.WriteLine($"Active loan balance: ${activeBalance:F2}");
-        Console.WriteLine();
+        var summary = new Grid()
+            .AddColumn(new GridColumn().NoWrap())
+            .AddColumn();
 
+        summary.AddRow("[grey]Credit score[/]", ScoreMarkup(score));
+        summary.AddRow("[grey]Active loan balance[/]", activeBalance > 0 ? $"[yellow]${activeBalance:F2}[/]" : "[green]$0.00[/]");
+
+        AnsiConsole.Write(new Panel(summary)
+        {
+            Header = new PanelHeader("[bold cyan]Loan summary[/]", Justify.Left),
+            Border = BoxBorder.Rounded,
+            BorderStyle = BorderStyle,
+            Padding = new Padding(1, 0, 1, 0),
+            Expand = true
+        });
+
+        AnsiConsole.WriteLine();
         PrintLoans(loans);
 
-        var paidLoans = loans.Where(l => l.Status == LoanStatus.Paid).ToList();
+        List<Loan> paidLoans = loans.Where(l => l.Status == LoanStatus.Paid).ToList();
 
         if (paidLoans.Count > 0)
         {
-            Console.WriteLine($"\nFully paid loans: {paidLoans.Count}");
+            AnsiConsole.WriteLine();
+            WriteHeader("Fully paid loans", centered: false);
 
-            foreach (var loan in paidLoans)
+            var paidTable = new Table()
+                .Border(TableBorder.Rounded)
+                .BorderStyle(BorderStyle)
+                .Expand();
+
+            paidTable.AddColumn(new TableColumn("[cyan]Loan[/]") { Alignment = Justify.Right });
+            paidTable.AddColumn(new TableColumn("[cyan]Amount paid[/]") { Alignment = Justify.Right });
+            paidTable.AddColumn(new TableColumn("[cyan]Paid on[/]"));
+
+            foreach (Loan loan in paidLoans)
             {
                 string paidDate = loan.PaidDate?.ToString("yyyy-MM-dd") ?? "-";
-                Console.WriteLine($"  Loan #{loan.Id}: ${loan.AmountPaid:F2} paid on {paidDate}");
+
+                paidTable.AddRow(
+                    $"#{loan.Id}",
+                    $"[green]${loan.AmountPaid:F2}[/]",
+                    $"[grey]{paidDate}[/]");
             }
+
+            AnsiConsole.Write(paidTable);
         }
 
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        Pause();
     }
 
     /// <summary>
@@ -1458,22 +1163,24 @@ internal class ConsoleUI
     /// </summary>
     private static void HandleLoanApplication(User user, LoanService loanService, LoanType type)
     {
-        Console.Clear();
-        Console.WriteLine($"--- {type} LOAN ---");
+        AnsiConsole.Clear();
+        WriteHeader($"{type} loan");
 
-        decimal principal = ReadDecimal("Loan amount: $");
+        decimal principal = ReadDecimal("[green]Loan amount:[/] $");
+
         if (principal < 1)
         {
-            Console.WriteLine("Invalid loan amount. The minimum is $1. Press any key...");
-            Console.ReadKey();
+            ShowError("Invalid loan amount. The minimum is $1.");
+            Pause();
             return;
         }
 
-        int years = ReadInt("Loan duration (years): ");
+        int years = ReadInt("[green]Loan duration (years):[/]");
+
         if (years <= 0)
         {
-            Console.WriteLine("Invalid duration. Press any key...");
-            Console.ReadKey();
+            ShowError("Invalid duration. Duration must be at least 1 year.");
+            Pause();
             return;
         }
 
@@ -1483,47 +1190,666 @@ internal class ConsoleUI
         decimal monthlyPayment = Math.Round(total / (years * 12), 2);
         int score = loanService.GetCreditScore(user);
 
-        Console.WriteLine("\n--- LOAN SUMMARY ---");
-        Console.WriteLine($"Loan type: {type} interest");
-        Console.WriteLine($"Annual rate: {annualRate}% (fixed)");
-        Console.WriteLine($"Principal: ${principal:F2}");
-        Console.WriteLine($"Duration: {years} year(s)");
-        Console.WriteLine($"Interest: ${interest:F2}");
-        Console.WriteLine($"Total to repay: ${total:F2}");
-        Console.WriteLine($"Monthly payment: ${monthlyPayment:F2} for {years * 12} months");
-        Console.WriteLine($"Your credit score: {score}/100 ({LoanService.GetCreditLabel(score)})");
+        var summary = new Grid()
+            .AddColumn(new GridColumn().NoWrap())
+            .AddColumn();
+
+        summary.AddRow("[grey]Loan type[/]", $"{type} interest");
+        summary.AddRow("[grey]Annual rate[/]", $"{annualRate}% (fixed)");
+        summary.AddRow("[grey]Principal[/]", $"${principal:F2}");
+        summary.AddRow("[grey]Duration[/]", $"{years} year(s)");
+        summary.AddRow("[grey]Interest[/]", $"${interest:F2}");
+        summary.AddRow("[grey]Total to repay[/]", $"[yellow]${total:F2}[/]");
+        summary.AddRow("[grey]Monthly payment[/]", $"[yellow]${monthlyPayment:F2}[/] for {years * 12} months");
+        summary.AddRow("[grey]Your credit score[/]", ScoreMarkup(score));
+
+        AnsiConsole.WriteLine();
+        AnsiConsole.Write(new Panel(summary)
+        {
+            Header = new PanelHeader("[bold cyan]Loan summary[/]", Justify.Left),
+            Border = BoxBorder.Rounded,
+            BorderStyle = BorderStyle,
+            Padding = new Padding(1, 0, 1, 0),
+            Expand = true
+        });
 
         if (loanService.CanAutoApprove(user, principal))
         {
-            Console.WriteLine("\nYour income and credit score qualify for automatic approval.");
+            ShowSuccess("Your income and credit score qualify for automatic approval.");
         }
         else if (LoanService.IncomeAllowsAutoApproval(user, principal))
         {
-            Console.WriteLine("\nYour credit score is too low for automatic approval.");
-            Console.WriteLine("This request will be sent to the admin for review.");
+            ShowWarning("Your credit score is too low for automatic approval.");
+            AnsiConsole.MarkupLine("[grey]This request will be sent to the admin for review.[/]");
         }
         else
         {
-            Console.WriteLine("\nThis request will be sent to the admin for approval.");
+            ShowInfo("This request will be sent to the admin for approval.");
         }
 
-        Console.Write("\nAccept this loan? (y/n): ");
-        string confirm = Console.ReadLine() ?? string.Empty;
+        bool confirmed = AnsiConsole.Confirm("[yellow]Accept this loan?[/]", false);
 
-        if (confirm.ToLower() != "y")
+        if (!confirmed)
         {
-            Console.WriteLine("Loan cancelled.");
-            Console.ReadKey();
+            ShowInfo("Loan cancelled.");
+            Pause();
             return;
         }
 
-        var result = loanService.ApplyLoan(user, type, principal, years);
-        Console.WriteLine($"\n{result.Message}");
-
-        Console.WriteLine("\nPress any key to continue...");
-        Console.ReadKey();
+        ShowResult(loanService.ApplyLoan(user, type, principal, years));
+        Pause();
     }
+
     #endregion
 
-}
+    #region Admin
 
+    /// <summary>
+    /// Admin-only screen: lists all loan requests waiting for a decision.
+    /// The table also shows each client's credit score.
+    /// The admin picks a request and approves or rejects it.
+    /// </summary>
+    private static void HandleLoanRequests(LoanService loanService)
+    {
+        AnsiConsole.Clear();
+        WriteHeader("Loan requests (admin)");
+
+        List<Loan> requests = loanService.GetPendingLoans();
+
+        if (requests.Count == 0)
+        {
+            ShowInfo("There are no pending loan requests.");
+            Pause();
+            return;
+        }
+
+        var table = new Table()
+            .Border(TableBorder.Rounded)
+            .BorderStyle(BorderStyle)
+            .Expand();
+
+        table.AddColumn(new TableColumn("[cyan]ID[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]User[/]"));
+        table.AddColumn(new TableColumn("[cyan]Type[/]"));
+        table.AddColumn(new TableColumn("[cyan]Principal[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Rate[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Years[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Total[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Score[/]") { Alignment = Justify.Right });
+
+        foreach (Loan loan in requests)
+        {
+            int score = loanService.GetCreditScore(loan.UserId);
+
+            table.AddRow(
+                $"#{loan.Id}",
+                Markup.Escape(loan.UserName),
+                Markup.Escape(loan.Type.ToString()),
+                $"${loan.Principal:F2}",
+                $"{loan.AnnualRate}%",
+                loan.Years.ToString(),
+                $"${loan.TotalRepayment:F2}",
+                ScoreMarkup(score));
+        }
+
+        AnsiConsole.Write(table);
+
+        Loan? request = SelectFrom(
+            "[bold cyan]Select a loan request to review[/]",
+            requests,
+            value => $"Loan #{value.Id} - {Markup.Escape(value.UserName)} - ${value.Principal:F2}");
+
+        if (request is null)
+        {
+            ShowInfo("Review cancelled.");
+            Pause();
+            return;
+        }
+
+        string decision = AnsiConsole.Prompt(
+            new SelectionPrompt<string>()
+                .Title($"[bold cyan]Loan #{request.Id} decision[/]")
+                .HighlightStyle(HighlightStyle)
+                .AddChoices(DecisionApprove, DecisionReject, DecisionCancel));
+
+        if (decision == DecisionApprove)
+        {
+            ShowResult(loanService.ApproveLoan(request.Id));
+        }
+        else if (decision == DecisionReject)
+        {
+            string reason = ReadText("[green]Reason for rejection:[/]");
+            ShowResult(loanService.RejectLoan(request.Id, reason));
+        }
+        else
+        {
+            ShowInfo("No changes were made.");
+        }
+
+        Pause();
+    }
+
+    /// <summary>
+    /// Admin-only screen: shows every registered user with age, income, role, and balance.
+    /// </summary>
+    private static void HandleViewAllUsers(AuthService authService)
+    {
+        AnsiConsole.Clear();
+        WriteHeader("All users (admin)");
+
+        List<User> users = authService.GetAllUsers();
+        PrintUsers(users);
+
+        Pause();
+    }
+
+    /// <summary>
+    /// Admin-only screen: deletes a user after asking for confirmation.
+    /// The admin cannot delete their own account, and the deleted user can no longer log in.
+    /// </summary>
+    private static void HandleDeleteUser(AuthService authService, User admin)
+    {
+        AnsiConsole.Clear();
+        WriteHeader("Delete user (admin)");
+
+        List<User> users = authService.GetAllUsers();
+        PrintUsers(users);
+
+        User? target = SelectFrom(
+            "[bold cyan]Select the user to delete[/]",
+            users,
+            value => $"{Markup.Escape(value.UserName)} (ID {value.Id}, {value.Role})");
+
+        if (target is null)
+        {
+            ShowInfo("Deletion cancelled.");
+            Pause();
+            return;
+        }
+
+        if (target.Id == admin.Id)
+        {
+            ShowError("You cannot delete your own account.");
+            Pause();
+            return;
+        }
+
+        bool confirmed = AnsiConsole.Confirm(
+            $"[yellow]Are you sure you want to delete '{Markup.Escape(target.UserName)}'?[/]",
+            false);
+
+        if (!confirmed)
+        {
+            ShowInfo("Deletion cancelled.");
+            Pause();
+            return;
+        }
+
+        if (authService.DeleteUser(target.Id))
+        {
+            ShowSuccess($"User '{target.UserName}' was deleted. They can no longer log in.");
+        }
+        else
+        {
+            ShowError("Failed to delete the user.");
+        }
+
+        Pause();
+    }
+
+    /// <summary>
+    /// Admin-only screen: freezes or unfreezes a user account.
+    /// A frozen user cannot log in until the account is unfrozen.
+    /// The admin cannot freeze their own account.
+    /// </summary>
+    private static void HandleFreezeUser(AuthService authService, User admin)
+    {
+        AnsiConsole.Clear();
+        WriteHeader("Freeze / unfreeze user (admin)");
+
+        List<User> users = authService.GetAllUsers();
+        PrintUsers(users);
+
+        User? target = SelectFrom(
+            "[bold cyan]Select the user to freeze or unfreeze[/]",
+            users,
+            value => $"{Markup.Escape(value.UserName)} (ID {value.Id}, {value.Role})");
+
+        if (target is null)
+        {
+            ShowInfo("Cancelled.");
+            Pause();
+            return;
+        }
+
+        if (target.Id == admin.Id)
+        {
+            ShowError("You cannot freeze your own account.");
+            Pause();
+            return;
+        }
+
+        string action = target.IsFrozen ? "unfreeze" : "freeze";
+
+        bool confirmed = AnsiConsole.Confirm(
+            $"[yellow]Are you sure you want to {action} '{Markup.Escape(target.UserName)}'?[/]",
+            false);
+
+        if (!confirmed)
+        {
+            ShowInfo("Cancelled.");
+            Pause();
+            return;
+        }
+
+        bool newState = !target.IsFrozen;
+
+        if (authService.SetUserFrozen(target.Id, newState))
+        {
+            if (newState)
+            {
+                ShowSuccess($"User '{target.UserName}' is now frozen and cannot log in.");
+            }
+            else
+            {
+                ShowSuccess($"User '{target.UserName}' was unfrozen and can log in again.");
+            }
+        }
+        else
+        {
+            ShowError("Failed to update the account.");
+        }
+
+        Pause();
+    }
+
+    #endregion
+
+    #region Rendering helpers
+
+    /// <summary>
+    /// Writes a clean rule-style heading. Used at the top of every screen.
+    /// </summary>
+    private static void WriteHeader(string title, bool centered = true)
+    {
+        Rule rule = new($"[bold cyan]{Markup.Escape(title)}[/]")
+        {
+            Style = BorderStyle
+        };
+
+        if (centered)
+        {
+            rule.Justification = Justify.Center;
+        }
+
+        AnsiConsole.Write(rule);
+    }
+
+    /// <summary>
+    /// Prints the loan table: ID, type, status, principal, total, paid, remaining,
+    /// and next due date. Overdue loans show "Overdue" instead of "Approved".
+    /// Rejection reasons are printed below the table.
+    /// </summary>
+    private static void PrintLoans(List<Loan> loans)
+    {
+        if (loans.Count == 0)
+        {
+            ShowInfo("You have no loans.");
+            return;
+        }
+
+        var table = new Table()
+            .Border(TableBorder.Rounded)
+            .BorderStyle(BorderStyle)
+            .Expand();
+
+        table.AddColumn(new TableColumn("[cyan]ID[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Type[/]"));
+        table.AddColumn(new TableColumn("[cyan]Status[/]"));
+        table.AddColumn(new TableColumn("[cyan]Principal[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Total[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Paid[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Remaining[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Next due[/]"));
+
+        foreach (Loan loan in loans)
+        {
+            string dueDate = loan.Status == LoanStatus.Approved
+                ? loan.NextDueDate.ToString("yyyy-MM-dd")
+                : "-";
+
+            table.AddRow(
+                $"#{loan.Id}",
+                Markup.Escape(loan.Type.ToString()),
+                LoanStatusMarkup(loan),
+                $"${loan.Principal:F2}",
+                $"${loan.TotalRepayment:F2}",
+                $"[green]${loan.AmountPaid:F2}[/]",
+                $"[yellow]${loan.Remaining:F2}[/]",
+                $"[grey]{dueDate}[/]");
+        }
+
+        AnsiConsole.Write(table);
+
+        foreach (Loan loan in loans.Where(l => l.Status == LoanStatus.Rejected && l.RejectionReason.Length > 0))
+        {
+            AnsiConsole.MarkupLine(
+                $"[red]Loan #{loan.Id} was rejected.[/] [grey]Reason: {Markup.Escape(loan.RejectionReason)}[/]");
+        }
+    }
+
+    /// <summary>
+    /// Prints the user's cards as a numbered table (1-3) so the user can pick one.
+    /// </summary>
+    private static void PrintCards(List<BankCard> cards)
+    {
+        if (cards.Count == 0)
+        {
+            ShowInfo("You have no cards yet. Create one first.");
+            return;
+        }
+
+        var table = new Table()
+            .Border(TableBorder.Rounded)
+            .BorderStyle(BorderStyle)
+            .Expand();
+
+        table.AddColumn(new TableColumn("[cyan]#[/]") { Alignment = Justify.Center });
+        table.AddColumn(new TableColumn("[cyan]Name[/]"));
+        table.AddColumn(new TableColumn("[cyan]Card number[/]"));
+        table.AddColumn(new TableColumn("[cyan]Holder[/]"));
+        table.AddColumn(new TableColumn("[cyan]Expires[/]"));
+        table.AddColumn(new TableColumn("[cyan]CVV[/]"));
+        table.AddColumn(new TableColumn("[cyan]Balance[/]") { Alignment = Justify.Right });
+
+        for (int i = 0; i < cards.Count; i++)
+        {
+            BankCard card = cards[i];
+
+            table.AddRow(
+                $"[grey]{i + 1}[/]",
+                Markup.Escape(card.Name),
+                Markup.Escape(card.FormattedNumber),
+                Markup.Escape(card.CardHolderName),
+                $"[grey]{card.ExpirationDate:MM/yy}[/]",
+                $"[grey]{Markup.Escape(card.CVV)}[/]",
+                $"[green]${card.Balance:F2}[/]");
+        }
+
+        AnsiConsole.Write(table);
+    }
+
+    /// <summary>
+    /// Prints a table of transactions: ID, date, user, type, amount, and description.
+    /// Prints "No transactions found." when there is nothing to show.
+    /// </summary>
+    private static void PrintTransactions(List<Transaction> transactions)
+    {
+        if (transactions.Count == 0)
+        {
+            ShowInfo("No transactions found.");
+            return;
+        }
+
+        var table = new Table()
+            .Border(TableBorder.Rounded)
+            .BorderStyle(BorderStyle)
+            .Expand();
+
+        table.AddColumn(new TableColumn("[cyan]ID[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Date[/]"));
+        table.AddColumn(new TableColumn("[cyan]User[/]"));
+        table.AddColumn(new TableColumn("[cyan]Type[/]"));
+        table.AddColumn(new TableColumn("[cyan]Amount[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Description[/]"));
+
+        foreach (Transaction transaction in transactions)
+        {
+            table.AddRow(
+                $"#{transaction.Id}",
+                $"[grey]{transaction.Date:yyyy-MM-dd HH:mm}[/]",
+                Markup.Escape(transaction.UserName),
+                Markup.Escape(transaction.Type.ToString()),
+                TransactionAmountMarkup(transaction),
+                Markup.Escape(transaction.Description));
+        }
+
+        AnsiConsole.Write(table);
+    }
+
+    /// <summary>
+    /// Prints a table of users: ID, username, age, income, role, card count, status, and balance.
+    /// </summary>
+    private static void PrintUsers(List<User> users)
+    {
+        if (users.Count == 0)
+        {
+            ShowInfo("No users found.");
+            return;
+        }
+
+        var table = new Table()
+            .Border(TableBorder.Rounded)
+            .BorderStyle(BorderStyle)
+            .Expand();
+
+        table.AddColumn(new TableColumn("[cyan]ID[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Username[/]"));
+        table.AddColumn(new TableColumn("[cyan]Age[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Income[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Role[/]"));
+        table.AddColumn(new TableColumn("[cyan]Cards[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Status[/]"));
+        table.AddColumn(new TableColumn("[cyan]Balance[/]") { Alignment = Justify.Right });
+
+        foreach (User user in users)
+        {
+            table.AddRow(
+                $"#{user.Id}",
+                Markup.Escape(user.UserName),
+                user.Age.ToString(),
+                $"${user.Income:F2}",
+                RoleMarkup(user.Role),
+                user.Cards.Count.ToString(),
+                user.IsFrozen ? "[red]Frozen[/]" : "[green]Active[/]",
+                $"[green]${user.Balance:F2}[/]");
+        }
+
+        AnsiConsole.Write(table);
+    }
+
+    #endregion
+
+    #region Input and feedback helpers
+
+    /// <summary>
+    /// Reads a text value with a green prompt. Empty input is allowed so the
+    /// services can apply their own validation, exactly like before.
+    /// </summary>
+    private static string ReadText(string prompt)
+    {
+        return AnsiConsole.Prompt(
+            new TextPrompt<string>(prompt)
+                .PromptStyle(GreenStyle)
+                .AllowEmpty());
+    }
+
+    /// <summary>
+    /// Reads a password without showing it.
+    /// </summary>
+    private static string ReadPassword(string prompt)
+    {
+        return AnsiConsole.Prompt(
+            new TextPrompt<string>(prompt)
+                .PromptStyle(GreenStyle)
+                .Secret()
+                .AllowEmpty());
+    }
+
+    /// <summary>
+    /// Reads a decimal number. Invalid text is re-prompted by Spectre.Console;
+    /// range checks (for example "greater than zero") stay in the screens above.
+    /// </summary>
+    private static decimal ReadDecimal(string prompt)
+    {
+        return AnsiConsole.Prompt(
+            new TextPrompt<decimal>(prompt)
+                .PromptStyle(GreenStyle));
+    }
+
+    /// <summary>
+    /// Reads a whole number. Invalid text is re-prompted by Spectre.Console;
+    /// range checks stay in the screens above.
+    /// </summary>
+    private static int ReadInt(string prompt)
+    {
+        return AnsiConsole.Prompt(
+            new TextPrompt<int>(prompt)
+                .PromptStyle(GreenStyle));
+    }
+
+    /// <summary>
+    /// Waits for Enter so the user can read the current screen.
+    /// </summary>
+    private static void Pause()
+    {
+        AnsiConsole.Prompt(
+            new TextPrompt<string>("[grey]Press [yellow]Enter[/] to continue...[/]")
+                .AllowEmpty());
+    }
+
+    private static void ShowSuccess(string message)
+    {
+        AnsiConsole.MarkupLine($"[green]✔ {Markup.Escape(message)}[/]");
+    }
+
+    private static void ShowError(string message)
+    {
+        AnsiConsole.MarkupLine($"[red]✖ {Markup.Escape(message)}[/]");
+    }
+
+    private static void ShowWarning(string message)
+    {
+        AnsiConsole.MarkupLine($"[yellow]! {Markup.Escape(message)}[/]");
+    }
+
+    private static void ShowInfo(string message)
+    {
+        AnsiConsole.MarkupLine($"[grey]{Markup.Escape(message)}[/]");
+    }
+
+    private static void ShowResult((bool Success, string Message) result)
+    {
+        if (result.Success)
+        {
+            ShowSuccess(result.Message);
+        }
+        else
+        {
+            ShowError(result.Message);
+        }
+    }
+
+    private static string RoleMarkup(UserRole role)
+    {
+        return role == UserRole.Admin ? "[yellow]Admin[/]" : "[cyan]Client[/]";
+    }
+
+    private static string ScoreMarkup(int score)
+    {
+        string color = score >= 60 ? "green" : score >= 40 ? "yellow" : "red";
+
+        return $"[{color}]{score}/100 ({Markup.Escape(LoanService.GetCreditLabel(score))})[/]";
+    }
+
+    private static string LoanStatusMarkup(Loan loan)
+    {
+        if (loan.IsOverdue)
+        {
+            return "[red]Overdue[/]";
+        }
+
+        return loan.Status switch
+        {
+            LoanStatus.Approved => "[green]Approved[/]",
+            LoanStatus.Pending => "[yellow]Pending[/]",
+            LoanStatus.Rejected => "[red]Rejected[/]",
+            LoanStatus.Paid => "[grey]Paid[/]",
+            _ => Markup.Escape(loan.Status.ToString())
+        };
+    }
+
+    private static string TransactionAmountMarkup(Transaction transaction)
+    {
+        bool incoming = transaction.Type is
+            TransactionType.Deposit or
+            TransactionType.TransferIn or
+            TransactionType.Loan or
+            TransactionType.CardDeposit or
+            TransactionType.CardUnload;
+
+        string color = incoming ? "green" : "red";
+        string sign = incoming ? "+" : "-";
+
+        return $"[{color}]{sign}${transaction.Amount:F2}[/]";
+    }
+
+    #endregion
+
+    #region Selection helpers
+
+    /// <summary>
+    /// A selectable item with a display label. A null value means "Cancel".
+    /// </summary>
+    private sealed record MenuChoice<T>(T? Value, string Label) where T : class;
+
+    /// <summary>
+    /// Shows an arrow-key selection list with a Cancel option.
+    /// Returns null when the user cancels.
+    /// </summary>
+    private static T? SelectFrom<T>(string title, IEnumerable<T> items, Func<T, string> label)
+        where T : class
+    {
+        List<T> list = items.ToList();
+
+        if (list.Count == 0)
+        {
+            return null;
+        }
+
+        List<MenuChoice<T>> choices = list
+            .Select(item => new MenuChoice<T>(item, label(item)))
+            .Append(new MenuChoice<T>(null, Cancel))
+            .ToList();
+
+        MenuChoice<T> selected = AnsiConsole.Prompt(
+            new SelectionPrompt<MenuChoice<T>>()
+                .Title(title)
+                .PageSize(10)
+                .HighlightStyle(HighlightStyle)
+                .UseConverter(choice => choice.Label)
+                .AddChoices(choices));
+
+        return selected.Value;
+    }
+
+    /// <summary>
+    /// Shows the card list and asks which card to use.
+    /// Returns <c>null</c> when the user has no cards or cancels.
+    /// </summary>
+    private static BankCard? SelectCard(User user)
+    {
+        if (user.Cards.Count == 0)
+        {
+            ShowWarning("You have no cards yet. Create one from the Bank Cards menu first.");
+            return null;
+        }
+
+        return SelectFrom(
+            "[bold cyan]Select a card[/]",
+            user.Cards,
+            card => $"{Markup.Escape(card.Name)} - {Markup.Escape(card.MaskedNumber)} - ${card.Balance:F2}");
+    }
+
+    #endregion
+}

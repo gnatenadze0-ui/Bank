@@ -205,7 +205,7 @@ internal class AuthService
     }
 
     // Secret code needed to register or log in as an admin.
-    // Public so the demo login hint on the main menu always shows the real code.
+    // Public so the registration hint on the main menu always shows the real code.
     public const string AdminSecretCode = "ADMIN";
 
     /// <summary>

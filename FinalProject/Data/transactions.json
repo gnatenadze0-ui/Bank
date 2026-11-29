@@ -1,158 +1,5 @@
 [
   {
-    "Id": 1,
-    "UserId": 1,
-    "UserName": "admin",
-    "Type": "Deposit",
-    "Amount": 15000,
-    "Description": "Initial bank funding",
-    "Date": "2026-10-14T21:59:30.2434466+04:00"
-  },
-  {
-    "Id": 2,
-    "UserId": 1,
-    "UserName": "admin",
-    "Type": "CardLoad",
-    "Amount": 2500,
-    "Description": "Main account -\u003E card **** **** **** 9855",
-    "Date": "2026-10-19T21:59:30.2498896+04:00"
-  },
-  {
-    "Id": 3,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "Deposit",
-    "Amount": 3000,
-    "Description": "Salary deposit",
-    "Date": "2026-09-29T21:59:30.2591371+04:00"
-  },
-  {
-    "Id": 4,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "Loan",
-    "Amount": 2000,
-    "Description": "Simple loan (9% for 2 year(s))",
-    "Date": "2026-09-28T21:59:30.2730864+04:00"
-  },
-  {
-    "Id": 5,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "CardLoad",
-    "Amount": 1200,
-    "Description": "Main account -\u003E card **** **** **** 0366",
-    "Date": "2026-10-04T21:59:30.2737581+04:00"
-  },
-  {
-    "Id": 6,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "CardDeposit",
-    "Amount": 500,
-    "Description": "Deposit to card **** **** **** 0012",
-    "Date": "2026-10-09T21:59:30.2798578+04:00"
-  },
-  {
-    "Id": 7,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "TransferOut",
-    "Amount": 500,
-    "Description": "Transfer to nino",
-    "Date": "2026-10-14T21:59:30.2854953+04:00"
-  },
-  {
-    "Id": 8,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "LoanRepayment",
-    "Amount": 98.33,
-    "Description": "Loan #1 installment payment",
-    "Date": "2026-10-19T21:59:30.2921726+04:00"
-  },
-  {
-    "Id": 9,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "LoanRepayment",
-    "Amount": 98.33,
-    "Description": "Loan #1 installment payment",
-    "Date": "2026-11-18T21:59:30.2977821+04:00"
-  },
-  {
-    "Id": 10,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "Loan",
-    "Amount": 500,
-    "Description": "Simple loan (9% for 1 year(s))",
-    "Date": "2025-09-28T21:59:30.3043356+04:00"
-  },
-  {
-    "Id": 11,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "LoanRepayment",
-    "Amount": 545.00,
-    "Description": "Paid off loan #4",
-    "Date": "2026-09-28T21:59:30.3107687+04:00"
-  },
-  {
-    "Id": 12,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "Loan",
-    "Amount": 1000,
-    "Description": "Simple loan (9% for 1 year(s))",
-    "Date": "2025-05-28T21:59:30.3177614+04:00"
-  },
-  {
-    "Id": 13,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "LoanRepayment",
-    "Amount": 1090.00,
-    "Description": "Paid off loan #5",
-    "Date": "2026-05-28T21:59:30.3254006+04:00"
-  },
-  {
-    "Id": 14,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "Withdrawal",
-    "Amount": 200,
-    "Description": "ATM withdrawal",
-    "Date": "2026-11-23T21:59:30.3324986+04:00"
-  },
-  {
-    "Id": 15,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "CardWithdraw",
-    "Amount": 100,
-    "Description": "Withdrawal from card **** **** **** 0366",
-    "Date": "2026-11-25T21:59:30.3406943+04:00"
-  },
-  {
-    "Id": 16,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "CardUnload",
-    "Amount": 50,
-    "Description": "Card **** **** **** 0012 -\u003E main account",
-    "Date": "2026-11-26T21:59:30.3488798+04:00"
-  },
-  {
-    "Id": 17,
-    "UserId": 2,
-    "UserName": "demo",
-    "Type": "CardTransfer",
-    "Amount": 100,
-    "Description": "Card \u0022Everyday\u0022 -\u003E card \u0022Savings\u0022",
-    "Date": "2026-11-27T21:59:30.3557113+04:00"
-  },
-  {
     "Id": 18,
     "UserId": 3,
     "UserName": "nino",
@@ -214,5 +61,14 @@
     "Amount": 300,
     "Description": "Initial deposit",
     "Date": "2026-08-30T21:59:30.4052834+04:00"
+  },
+  {
+    "Id": 25,
+    "UserId": 5,
+    "UserName": "var",
+    "Type": "Deposit",
+    "Amount": 2000,
+    "Description": "Deposit",
+    "Date": "2026-11-29T18:28:12.6466536+04:00"
   }
 ]
