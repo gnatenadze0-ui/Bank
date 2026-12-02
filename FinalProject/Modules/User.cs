@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 /// <summary>
 /// The kind of account a user has.
 /// <list type="bullet">
@@ -49,6 +51,20 @@ internal class User : AccountBase
     /// Used by the automatic loan approval rules in <c>LoanService.CanAutoApprove</c>.
     /// </summary>
     public decimal Income { get; set; }
+
+    /// <summary>
+    /// Optional email address entered during registration.
+    /// An empty value means the account is not verified.
+    /// </summary>
+    public string Email { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Simple simulated email verification: an account is considered verified
+    /// when it has an email address. No email is actually sent.
+    /// This value is calculated from <see cref="Email"/>, so it is not saved to JSON.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsEmailVerified => !string.IsNullOrWhiteSpace(Email);
 
     /// <summary>
     /// When true, an admin has frozen this account and it cannot log in.

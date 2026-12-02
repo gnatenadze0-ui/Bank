@@ -37,6 +37,7 @@ internal class ConsoleUI
     private const string ActionRepayLoan = "Pay loan (installments)";
     private const string ActionCards = "Bank cards";
     private const string ActionMyTransactions = "Transaction history";
+    private const string ActionAddEmail = "Add email (verify account)";
     private const string ActionViewUsers = "View all users (admin)";
     private const string ActionDeleteUser = "Delete user (admin)";
     private const string ActionFreezeUser = "Freeze / unfreeze user (admin)";
@@ -208,9 +209,10 @@ internal class ConsoleUI
 
     /// <summary>
     /// Registration screen.
-    /// Collects username, password, age, income, and account type.
+    /// Collects username, password, age, income, optional email, and account type.
     /// Rules checked here: password (at least 8 characters), age (10-100),
-    /// non-negative income, and the admin secret code for admin accounts.
+    /// non-negative income, a valid email if one is entered, and the admin secret
+    /// code for admin accounts.
     /// When registration succeeds the user is logged in automatically.
     /// </summary>
     private static void HandleRegistration(
@@ -251,6 +253,8 @@ internal class ConsoleUI
             return;
         }
 
+        string email = ReadOptionalEmail();
+
         UserRole role = AnsiConsole.Prompt(
             new SelectionPrompt<UserRole>()
                 .Title("[bold cyan]Account type[/]")
@@ -265,7 +269,7 @@ internal class ConsoleUI
             return;
         }
 
-        bool success = authService.Register(username, password, role, age, income);
+        bool success = authService.Register(username, password, role, age, income, email);
 
         if (!success)
         {
@@ -275,6 +279,16 @@ internal class ConsoleUI
         }
 
         ShowSuccess($"Registration successful! You are registered as a {role}.");
+
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            ShowWarning("No email provided - this account is not verified.");
+        }
+        else
+        {
+            ShowSuccess($"Email {email} saved - this account is verified.");
+        }
+
         AnsiConsole.MarkupLine("[grey]Logging you in automatically...[/]");
         Pause();
 
@@ -355,6 +369,11 @@ internal class ConsoleUI
                 choices.Add(ActionMyTransactions);
             }
 
+            if (!user.IsEmailVerified)
+            {
+                choices.Add(ActionAddEmail);
+            }
+
             choices.Add(ActionLogout);
 
             string choice = AnsiConsole.Prompt(
@@ -390,6 +409,9 @@ internal class ConsoleUI
                 case ActionMyTransactions:
                     HandleMyTransactions(user, transactionService);
                     break;
+                case ActionAddEmail:
+                    HandleAddEmail(user, authService);
+                    break;
                 case ActionViewUsers:
                     HandleViewAllUsers(authService);
                     break;
@@ -424,6 +446,12 @@ internal class ConsoleUI
         details.AddRow(
             "[grey]Bank cards[/]",
             $"{user.Cards.Count} of {CardService.MaxCardsPerUser} [grey](money on cards: ${user.Cards.Sum(c => c.Balance):F2})[/]");
+        details.AddRow(
+            "[grey]Email[/]",
+            string.IsNullOrWhiteSpace(user.Email) ? "[grey]not provided[/]" : Markup.Escape(user.Email));
+        details.AddRow(
+            "[grey]Email status[/]",
+            user.IsEmailVerified ? "[green]Verified[/]" : "[yellow]Not verified[/]");
 
         AnsiConsole.Write(new Panel(details)
         {
@@ -446,6 +474,44 @@ internal class ConsoleUI
     {
         sessionService.Logout();
         ShowSuccess("Logged out successfully.");
+        Pause();
+    }
+
+    #endregion
+
+    #region Email verification
+
+    /// <summary>
+    /// Lets a logged-in user add an email address to verify the account.
+    /// No email is actually sent: having an email is what marks the account verified.
+    /// </summary>
+    private static void HandleAddEmail(User user, AuthService authService)
+    {
+        AnsiConsole.Clear();
+        WriteHeader("Add email");
+
+        if (user.IsEmailVerified)
+        {
+            ShowInfo("Your account already has a verified email.");
+            Pause();
+            return;
+        }
+
+        AnsiConsole.MarkupLine("[grey]Adding an email verifies your account. No email is actually sent.[/]");
+
+        string email = ReadOptionalEmail("[green]Email address (press Enter to cancel):[/]");
+
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            ShowInfo("No email added. Your account is still not verified.");
+            Pause();
+            return;
+        }
+
+        user.Email = email;
+        authService.UpdateUser(user);
+
+        ShowSuccess($"Email {email} saved. Your account is now verified.");
         Pause();
     }
 
@@ -477,6 +543,12 @@ internal class ConsoleUI
         summary.AddRow(
             "[grey]Bank cards[/]",
             $"{user.Cards.Count} of {CardService.MaxCardsPerUser} [grey](money on cards: ${user.Cards.Sum(c => c.Balance):F2})[/]");
+        summary.AddRow(
+            "[grey]Email[/]",
+            string.IsNullOrWhiteSpace(user.Email) ? "[grey]not provided[/]" : Markup.Escape(user.Email));
+        summary.AddRow(
+            "[grey]Email status[/]",
+            user.IsEmailVerified ? "[green]Verified[/]" : "[yellow]Not verified[/]");
         summary.AddRow("[grey]Credit score[/]", ScoreMarkup(score));
         summary.AddRow("[grey]Total loan balance[/]", totalRemaining > 0 ? $"[yellow]${totalRemaining:F2}[/]" : "[green]$0.00[/]");
 
@@ -1618,7 +1690,8 @@ internal class ConsoleUI
     }
 
     /// <summary>
-    /// Prints a table of users: ID, username, age, income, role, card count, status, and balance.
+    /// Prints a table of users: ID, username, email, verification, age, income,
+    /// role, card count, status, and balance.
     /// </summary>
     private static void PrintUsers(List<User> users)
     {
@@ -1635,6 +1708,8 @@ internal class ConsoleUI
 
         table.AddColumn(new TableColumn("[cyan]ID[/]") { Alignment = Justify.Right });
         table.AddColumn(new TableColumn("[cyan]Username[/]"));
+        table.AddColumn(new TableColumn("[cyan]Email[/]"));
+        table.AddColumn(new TableColumn("[cyan]Verified[/]"));
         table.AddColumn(new TableColumn("[cyan]Age[/]") { Alignment = Justify.Right });
         table.AddColumn(new TableColumn("[cyan]Income[/]") { Alignment = Justify.Right });
         table.AddColumn(new TableColumn("[cyan]Role[/]"));
@@ -1647,6 +1722,8 @@ internal class ConsoleUI
             table.AddRow(
                 $"#{user.Id}",
                 Markup.Escape(user.UserName),
+                string.IsNullOrWhiteSpace(user.Email) ? "[grey]-[/]" : Markup.Escape(user.Email),
+                user.IsEmailVerified ? "[green]Yes[/]" : "[yellow]No[/]",
                 user.Age.ToString(),
                 $"${user.Income:F2}",
                 RoleMarkup(user.Role),
@@ -1706,6 +1783,42 @@ internal class ConsoleUI
         return AnsiConsole.Prompt(
             new TextPrompt<int>(prompt)
                 .PromptStyle(GreenStyle));
+    }
+
+    /// <summary>
+    /// Reads an optional email address. Pressing Enter skips it.
+    /// Invalid text is re-prompted until it is valid or empty.
+    /// </summary>
+    private static string ReadOptionalEmail(string prompt = "[green]Email (optional, press Enter to skip):[/]")
+    {
+        while (true)
+        {
+            string email = ReadText(prompt).Trim();
+
+            if (email.Length == 0 || IsValidEmail(email))
+            {
+                return email;
+            }
+
+            ShowError("Invalid email address. Try again or press Enter to skip.");
+        }
+    }
+
+    /// <summary>
+    /// Simple email check using the built-in .NET mail address parser.
+    /// </summary>
+    private static bool IsValidEmail(string email)
+    {
+        try
+        {
+            var address = new System.Net.Mail.MailAddress(email);
+
+            return string.Equals(address.Address, email, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 
     /// <summary>

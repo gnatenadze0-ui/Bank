@@ -1,13 +1,26 @@
 [
   {
-    "Id": 5,
-    "UserName": "var",
-    "PasswordHash": "varvarvar",
-    "Role": "Admin",
+    "Id": 1,
+    "UserName": "sacdeli",
+    "PasswordHash": "sacdeli12",
+    "Role": "Client",
     "Age": 18,
-    "Income": 2000,
+    "Income": 1000,
+    "Email": "tokoxih350@epaiy.com",
     "IsFrozen": false,
     "Cards": [],
-    "Balance": 2000
+    "Balance": 0
+  },
+  {
+    "Id": 2,
+    "UserName": "meore",
+    "PasswordHash": "12345678",
+    "Role": "Client",
+    "Age": 18,
+    "Income": 2000,
+    "Email": "tokoxih350@epaiy.com",
+    "IsFrozen": false,
+    "Cards": [],
+    "Balance": 0
   }
 ]

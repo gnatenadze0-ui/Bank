@@ -44,12 +44,13 @@ internal class AuthService
 
     /// <summary>
     /// Registers a new user and saves it to Data/users.json.
+    /// The email is optional; when it is empty the account stays unverified.
     /// </summary>
     /// <returns>
     /// <c>true</c> if the account was created.
     /// <c>false</c> if the password fails the rule or the username already exists.
     /// </returns>
-    public bool Register(string userName, string password, UserRole role = UserRole.Client, int age = 0, decimal income = 0)
+    public bool Register(string userName, string password, UserRole role = UserRole.Client, int age = 0, decimal income = 0, string email = "")
     {
         if (!IsValidPassword(password))
         {
@@ -69,7 +70,8 @@ internal class AuthService
         {
             Id = users.Count == 0 ? 1 : users.Max(u => u.Id) + 1,
             Age = age,
-            Income = income
+            Income = income,
+            Email = email
         };
 
         users.Add(newUser);
@@ -101,6 +103,7 @@ internal class AuthService
         existingUser.Role = user.Role;
         existingUser.Age = user.Age;
         existingUser.Income = user.Income;
+        existingUser.Email = user.Email;
 
         // Save the full card list, including each card's own balance.
         existingUser.Cards = user.Cards;
