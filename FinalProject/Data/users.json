@@ -22,5 +22,17 @@
     "IsFrozen": false,
     "Cards": [],
     "Balance": 0
+  },
+  {
+    "Id": 3,
+    "UserName": "Giorgi",
+    "PasswordHash": "U5@dfzv5",
+    "Role": "Admin",
+    "Age": 18,
+    "Income": 5000,
+    "Email": "",
+    "IsFrozen": false,
+    "Cards": [],
+    "Balance": 0
   }
 ]

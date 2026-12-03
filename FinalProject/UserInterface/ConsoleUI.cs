@@ -43,6 +43,7 @@ internal class ConsoleUI
     private const string ActionFreezeUser = "Freeze / unfreeze user (admin)";
     private const string ActionLoanRequests = "Loan requests (admin)";
     private const string ActionAllTransactions = "All transactions (admin)";
+    private const string ActionMostActiveUsers = "Most active users (admin)";
     private const string ActionLogout = "Logout";
 
     private const string CardCreate = "Create a new card";
@@ -361,7 +362,8 @@ internal class ConsoleUI
                     ActionDeleteUser,
                     ActionFreezeUser,
                     ActionLoanRequests,
-                    ActionAllTransactions
+                    ActionAllTransactions,
+                    ActionMostActiveUsers
                 });
             }
             else
@@ -426,6 +428,9 @@ internal class ConsoleUI
                     break;
                 case ActionAllTransactions:
                     HandleAllTransactions(transactionService);
+                    break;
+                case ActionMostActiveUsers:
+                    HandleMostActiveUsers(authService, transactionService);
                     break;
                 case ActionLogout:
                     Logout(sessionService);
@@ -1411,6 +1416,117 @@ internal class ConsoleUI
 
         List<User> users = authService.GetAllUsers();
         PrintUsers(users);
+
+        Pause();
+    }
+
+    /// <summary>
+    /// Admin-only screen: ranks the current users by how many transactions they have,
+    /// from the most active user to the least active. Also shows the total
+    /// amount moved and the last activity date for each user.
+    /// </summary>
+    private static void HandleMostActiveUsers(AuthService authService, TransactionService transactionService)
+    {
+        AnsiConsole.Clear();
+        WriteHeader("Most active users (admin)");
+
+        List<User> users = authService.GetAllUsers();
+        List<Transaction> transactions = transactionService.GetAllTransactions();
+
+        if (users.Count == 0)
+        {
+            ShowInfo("No users found.");
+            Pause();
+            return;
+        }
+
+        var activityByUser = transactions
+            .GroupBy(transaction => transaction.UserId)
+            .ToDictionary(
+                group => group.Key,
+                group => new
+                {
+                    Count = group.Count(),
+                    Total = group.Sum(transaction => transaction.Amount),
+                    Last = group.Max(transaction => transaction.Date)
+                });
+
+        // One row per current user, sorted by transaction count (highest first).
+        // Users with no transactions are left out, because this screen is about usage.
+        var ranking = users
+            .Select(user =>
+            {
+                activityByUser.TryGetValue(user.Id, out var activity);
+
+                return new
+                {
+                    User = user,
+                    Count = activity?.Count ?? 0,
+                    Total = activity?.Total ?? 0m,
+                    Last = activity?.Last
+                };
+            })
+            .Where(item => item.Count > 0)
+            .OrderByDescending(item => item.Count)
+            .ThenByDescending(item => item.Total)
+            .ThenBy(item => item.User.UserName)
+            .ToList();
+
+        if (ranking.Count == 0)
+        {
+            ShowInfo("No transactions found for current users.");
+            Pause();
+            return;
+        }
+
+        var top = ranking[0];
+
+        var summary = new Grid()
+            .AddColumn(new GridColumn().NoWrap())
+            .AddColumn();
+
+        summary.AddRow("[grey]Most active user[/]", $"[green]{Markup.Escape(top.User.UserName)}[/]");
+        summary.AddRow("[grey]Transactions[/]", top.Count.ToString());
+        summary.AddRow("[grey]Total moved[/]", $"${top.Total:F2}");
+        summary.AddRow("[grey]Last activity[/]", $"[grey]{top.Last:yyyy-MM-dd HH:mm}[/]");
+
+        AnsiConsole.Write(new Panel(summary)
+        {
+            Header = new PanelHeader("[bold yellow]Top activity[/]", Justify.Left),
+            Border = BoxBorder.Rounded,
+            BorderStyle = new Style(foreground: Color.Yellow),
+            Padding = new Padding(1, 0, 1, 0),
+            Expand = true
+        });
+
+        AnsiConsole.WriteLine();
+
+        var table = new Table()
+            .Border(TableBorder.Rounded)
+            .BorderStyle(BorderStyle)
+            .Expand();
+
+        table.AddColumn(new TableColumn("[cyan]Rank[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]User[/]"));
+        table.AddColumn(new TableColumn("[cyan]Role[/]"));
+        table.AddColumn(new TableColumn("[cyan]Transactions[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Total moved[/]") { Alignment = Justify.Right });
+        table.AddColumn(new TableColumn("[cyan]Last activity[/]"));
+
+        for (int index = 0; index < ranking.Count; index++)
+        {
+            var item = ranking[index];
+
+            table.AddRow(
+                $"#{index + 1}",
+                Markup.Escape(item.User.UserName),
+                RoleMarkup(item.User.Role),
+                item.Count.ToString(),
+                $"${item.Total:F2}",
+                $"[grey]{item.Last:yyyy-MM-dd HH:mm}[/]");
+        }
+
+        AnsiConsole.Write(table);
 
         Pause();
     }
